@@ -1,13 +1,15 @@
 import { cert, getApps, initializeApp, applicationDefault, type App } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
-import { getAuth, type Auth } from 'firebase-admin/auth';
-import { getStorage } from 'firebase-admin/storage';
+import type { Auth } from 'firebase-admin/auth';
+// firebase-admin/auth and /storage are loaded lazily: their dependencies (jwks-rsa → jose) use
+// require() of an ES module, which crashes some runtimes (Vercel) if loaded at startup.
 import webConfigJson from '../../firebase-applet-config.json' with { type: 'json' };
 
 export interface FirebaseAdminContext {
   app: App;
   db: Firestore;
-  auth: Auth;
+  /** Lazily loaded Firebase Auth (only needed for SMS sign-in). */
+  getAuth: () => Promise<Auth>;
   bucketName: string;
   projectId: string;
   /** Stable secret material shared by all instances (used to derive the session key). */
@@ -87,7 +89,7 @@ export function getFirebaseAdmin(): FirebaseAdminContext | null {
     cached = {
       app,
       db,
-      auth: getAuth(app),
+      getAuth: async () => (await import('firebase-admin/auth')).getAuth(app),
       bucketName,
       projectId,
       secretMaterial: serviceAccount?.private_key || `${projectId}:${process.env.GOOGLE_APPLICATION_CREDENTIALS}`,
@@ -107,6 +109,7 @@ export async function uploadToFirebaseStorage(
   contentType: string,
   token: string
 ): Promise<string> {
+  const { getStorage } = await import('firebase-admin/storage');
   const bucket = getStorage(ctx.app).bucket(ctx.bucketName);
   await bucket.file(objectPath).save(buffer, {
     resumable: false,

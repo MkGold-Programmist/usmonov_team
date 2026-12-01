@@ -127,6 +127,25 @@ function publicUser(s: CustomerSession) {
 export function createApp(svc: Services): Express {
   const { catalog, auth, orders, firebase } = svc;
   const app = express();
+  // Express 4 does not catch rejected promises from async handlers: route them to the error handler
+  for (const method of ['get', 'post'] as const) {
+    const original = app[method].bind(app) as (...args: unknown[]) => unknown;
+    (app as unknown as Record<string, unknown>)[method] = (...args: unknown[]) =>
+      original(
+        ...args.map((h) =>
+          typeof h === 'function' && args.length > 1
+            ? (req: Request, res: Response, next: NextFunction) => {
+                try {
+                  const out = (h as (...a: unknown[]) => unknown)(req, res, next);
+                  if (out && typeof (out as Promise<unknown>).catch === 'function') (out as Promise<unknown>).catch(next);
+                } catch (err) {
+                  next(err);
+                }
+              }
+            : h
+        )
+      );
+  }
   app.disable('x-powered-by');
   app.set('trust proxy', process.env.TRUST_PROXY === 'false' ? false : 1);
   // Vercel may already have parsed the JSON body (lazy req.body helper); otherwise parse it here
@@ -394,7 +413,8 @@ export function createApp(svc: Services): Express {
       return;
     }
     try {
-      const decoded = await firebase.auth.verifyIdToken(String(req.body?.idToken || ''), true);
+      const fbAuth = await firebase.getAuth();
+      const decoded = await fbAuth.verifyIdToken(String(req.body?.idToken || ''), true);
       const phone = validatePhone(String(decoded.phone_number || ''));
       if (!phone.valid || !phone.formatted || !phone.digits) {
         res.status(400).json({ ok: false, error: 'Номер телефона не подтверждён.' });
@@ -524,6 +544,12 @@ export function createApp(svc: Services): Express {
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ ok: false, error: 'Not found' });
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('API error:', err instanceof Error ? err.message : err);
+    if (res.headersSent) return;
+    res.status(500).json({ ok: false, error: 'Временная ошибка сервера. Попробуйте ещё раз через минуту.' });
   });
 
   return app;
