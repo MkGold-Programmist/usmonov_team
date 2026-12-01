@@ -22,7 +22,13 @@ export const ContactCard: React.FC<ContactCardProps> = ({ t, session, botUrl, on
 
   const send = async () => {
     if (!serverOnline) {
-      openExternal(`${CLUB_CONTACT.whatsappUrl}?text=${encodeURIComponent(body.trim())}`);
+      // Fallback: copy the question and open the bot (the bot forwards it to the owner)
+      try {
+        await navigator.clipboard.writeText(body.trim());
+      } catch {
+        // clipboard unavailable
+      }
+      openExternal(botUrl);
       return;
     }
     if (!session) {
@@ -99,8 +105,18 @@ export const ContactCard: React.FC<ContactCardProps> = ({ t, session, botUrl, on
               className="btn btn-red"
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-              {!serverOnline ? t.sendWhatsApp : session ? t.sendMessage : t.loginTitle}
+              {!serverOnline ? t.sendTelegram : session ? t.sendMessage : t.loginTitle}
             </button>
+            {!serverOnline && (
+              <a
+                href={`${CLUB_CONTACT.whatsappUrl}?text=${encodeURIComponent(body.trim())}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-center text-[13px] text-white/60 underline underline-offset-4"
+              >
+                {t.whatsappFallback}
+              </a>
+            )}
           </>
         )}
       </div>

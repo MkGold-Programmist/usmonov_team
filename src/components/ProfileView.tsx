@@ -85,15 +85,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ t, session, onRequireL
           ) : (
             <div className="mt-6 grid gap-2">
               <p className="text-sm text-muted">{t.offlineOrderHint}</p>
-              <a href={CLUB_CONTACT.whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary w-full">
-                <MessageCircle className="w-4 h-4" />
-                WhatsApp
-              </a>
+              <button type="button" onClick={() => openExternal(botUrl)} className="btn btn-primary w-full">
+                <Send className="w-4 h-4" />
+                Telegram
+              </button>
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => openExternal(botUrl)} className="btn btn-ghost">
-                  <Send className="w-4 h-4" />
-                  Telegram
-                </button>
+                <a href={CLUB_CONTACT.whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
+                  <MessageCircle className="w-4 h-4" />
+                  WhatsApp
+                </a>
                 <a href={CLUB_CONTACT.phoneHref} className="btn btn-ghost">
                   <Phone className="w-4 h-4" />
                   {t.call}

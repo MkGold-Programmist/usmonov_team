@@ -1208,6 +1208,22 @@ export class TelegramBotEngine implements OrderNotifier {
       return;
     }
 
+    // Order sent from the site/app as text (fallback when the site could not submit it itself)
+    if (text === '/start order') {
+      await this.setClient(clientId, { ...session, step: 'idle' });
+      await this.send(
+        chatId,
+        '🛒 Текст заказа уже скопирован. Вставьте его сюда (нажмите и удерживайте поле ввода → «Вставить») и отправьте — заказ сразу уйдёт владельцу.',
+        this.getClientReplyKeyboard()
+      );
+      return;
+    }
+    if (text === '/start orders') return this.sendClientOrders(chatId, clientId);
+    if (/^Заказ UsmonovTeam/i.test(text)) {
+      await this.forwardPastedOrder(clientId, chatId, msg.from, text);
+      return;
+    }
+
     if (msg.contact) {
       await this.handleClientContact(msg, clientId, chatId, session);
       return;
@@ -1392,6 +1408,35 @@ export class TelegramBotEngine implements OrderNotifier {
     await this.send(
       clientChatId,
       `✅ Отправлено владельцу (${CLUB_CONTACT.ownerName}). Ответ придёт сюда или на номер ${phone}.`,
+      this.getClientReplyKeyboard()
+    );
+  }
+
+  /** A complete order text pasted by a customer (sent from the cart via «Отправить через Telegram»). */
+  private async forwardPastedOrder(clientId: number, chatId: number, from: TelegramUser | undefined, text: string): Promise<void> {
+    if (this.auth && (await this.auth.isBlocked(undefined, clientId))) {
+      await this.send(chatId, 'Оформление заказов для этого аккаунта ограничено владельцем.');
+      return;
+    }
+    if (!(await this.messageBurst.hit(String(clientId))) || !(await this.messageDaily.hit(String(clientId)))) {
+      await this.send(chatId, '⏳ Анти-спам: подождите немного перед следующим заказом.');
+      return;
+    }
+    const who = [from?.first_name, from?.last_name].filter(Boolean).join(' ') || 'Клиент';
+    const username = from?.username ? ` @${from.username}` : '';
+    await this.sendToOwners(
+      [
+        `🛒 Заказ через Telegram`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `💬 ${who}${username} · ID ${clientId}`,
+        ``,
+        text.slice(0, 3000),
+      ].join('\n'),
+      { inline_keyboard: [[{ text: '↩️ Ответить клиенту', callback_data: `r:${clientId}:${who.split(' ')[0].slice(0, 20)}` }]] }
+    );
+    await this.send(
+      chatId,
+      `✅ Заказ передан владельцу (${CLUB_CONTACT.ownerName}). Он свяжется с вами по указанному номеру или ответит здесь.`,
       this.getClientReplyKeyboard()
     );
   }

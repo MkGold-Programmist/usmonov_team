@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Minus, Plus, Trash2, Loader2, CheckCircle2, ShieldCheck, Phone, Send, MessageCircle } from 'lucide-react';
+import { Minus, Plus, Trash2, Loader2, CheckCircle2, ShieldCheck, Phone, Send } from 'lucide-react';
 import {
   buildOrderText,
   CLUB_CONTACT,
@@ -110,7 +110,8 @@ export const CartSheet: React.FC<CartSheetProps> = ({
     } catch {
       // clipboard unavailable
     }
-    openExternal(botUrl);
+    // The bot asks the customer to paste the copied order and forwards it to the owner
+    openExternal(`${botUrl}?start=order`);
   };
 
   const submit = async () => {
@@ -157,7 +158,8 @@ export const CartSheet: React.FC<CartSheetProps> = ({
         onRequireLogin();
         return;
       }
-      if (err instanceof ApiError && err.status === 0) {
+      if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
+        // Server unreachable or failing: switch to sending the order through the Telegram bot
         onServerOffline();
         return;
       }
@@ -177,9 +179,15 @@ export const CartSheet: React.FC<CartSheetProps> = ({
             {fmt(t.orderPlacedHint, { p: session?.user.phone || '' })}
             {session?.user.telegramLinked ? ` ${t.orderPlacedTg}` : ''}
           </p>
-          <button type="button" onClick={onClose} className="btn btn-primary">
-            {t.continueShopping}
-          </button>
+          <div className="flex flex-col items-center gap-2.5 pt-2">
+            <button type="button" onClick={() => openExternal(`${botUrl}?start=orders`)} className="btn btn-primary">
+              <Send className="w-4 h-4" />
+              {t.trackInTelegram}
+            </button>
+            <button type="button" onClick={onClose} className="btn btn-ghost">
+              {t.continueShopping}
+            </button>
+          </div>
         </div>
       </Sheet>
     );
@@ -225,29 +233,33 @@ export const CartSheet: React.FC<CartSheetProps> = ({
           </dl>
           {hasSoldOut && <p className="text-sm text-red">{t.removeOutOfStock}</p>}
           {serverOnline ? (
-            <button type="button" disabled={busy || hasSoldOut} onClick={submit} className="btn btn-red w-full">
-              {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-              {busy ? t.placing : session ? t.placeOrder : t.loginToOrder}
-            </button>
-          ) : (
-            <div className="grid grid-cols-[1fr_auto_auto] gap-2">
-              <button type="button" disabled={hasSoldOut} onClick={() => sendDirect('whatsapp')} className="btn btn-red !px-4 min-w-0">
-                <MessageCircle className="w-4 h-4 shrink-0" />
-                <span className="truncate">WhatsApp</span>
+            <>
+              <button type="button" disabled={busy || hasSoldOut} onClick={submit} className="btn btn-red w-full">
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                {busy ? t.placing : session ? t.placeOrder : t.loginToOrder}
               </button>
+              <p className="text-[12.5px] text-muted text-center">{t.orderGoesToBot}</p>
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-[1fr_auto] gap-2">
+                <button type="button" disabled={hasSoldOut} onClick={() => sendDirect('telegram')} className="btn btn-red !px-4 min-w-0">
+                  <Send className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{t.orderViaTelegram}</span>
+                </button>
+                <a href={CLUB_CONTACT.phoneHref} className="btn btn-ghost !px-0 w-12" aria-label={t.call}>
+                  <Phone className="w-4 h-4" />
+                </a>
+              </div>
               <button
                 type="button"
                 disabled={hasSoldOut}
-                onClick={() => sendDirect('telegram')}
-                className="btn btn-ghost !px-0 w-12"
-                aria-label={t.sendTelegram}
+                onClick={() => sendDirect('whatsapp')}
+                className="w-full text-center text-[13px] text-muted underline underline-offset-4 disabled:opacity-40"
               >
-                <Send className="w-4 h-4" />
+                {t.whatsappFallback}
               </button>
-              <a href={CLUB_CONTACT.phoneHref} className="btn btn-ghost !px-0 w-12" aria-label={t.call}>
-                <Phone className="w-4 h-4" />
-              </a>
-            </div>
+            </>
           )}
         </div>
       }
