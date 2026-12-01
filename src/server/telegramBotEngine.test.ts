@@ -319,3 +319,17 @@ test('serverless: every update handled by a fresh bot instance keeps dialog stat
   assert.equal(created!.imageKey, '/api/photo/AgACAgIAAxkBAAIBc2abcdef_-123');
   fs.rmSync(tempDir, { recursive: true, force: true });
 });
+
+test('Firestore connection errors never crash the process and are reported', async () => {
+  const { FirestoreCatalogStore } = await import('./catalogStore.js');
+  const failing = () => Promise.reject(new Error('16 UNAUTHENTICATED: Request had invalid authentication credentials.'));
+  const fakeDb = { collection: () => ({ limit: () => ({ get: failing }), get: failing }) };
+  const store = new FirestoreCatalogStore(
+    { db: fakeDb, projectId: 'p', bucketName: 'b', secretMaterial: 's' } as never,
+    { realtime: false, uploadsDir: path.join(os.tmpdir(), 'usmonov-fs-test'), seedProducts: INITIAL_PRODUCTS.slice(0, 2) }
+  );
+  await new Promise((r) => setTimeout(r, 50)); // nobody awaits yet: must not be an unhandled rejection
+  await store.refresh();
+  assert.equal(store.listProducts().length, 2, 'starter catalog shown while Firestore is unavailable');
+  assert.match(store.lastError || '', /FIREBASE_SERVICE_ACCOUNT/);
+});

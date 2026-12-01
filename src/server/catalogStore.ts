@@ -123,6 +123,9 @@ export abstract class CatalogStore {
   /** Reloads the catalog if the cached copy is older than `maxAgeMs` (serverless mode). */
   async refresh(_maxAgeMs = 5000): Promise<void> {}
 
+  /** Last storage error (shown in /api/health to help with setup). */
+  lastError: string | null = null;
+
   /** Resolves when the first authoritative snapshot is loaded. */
   abstract ready(): Promise<void>;
   protected abstract writeProduct(product: GearProduct, isNew: boolean): Promise<void>;
@@ -380,6 +383,21 @@ export class FileCatalogStore extends CatalogStore {
 
 const PRODUCTS_COLLECTION = 'products';
 
+/** Turns gRPC/Firestore errors into a short hint for the owner. */
+export function describeFirestoreError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/UNAUTHENTICATED|invalid_grant|invalid authentication/i.test(msg)) {
+    return 'Ключ FIREBASE_SERVICE_ACCOUNT не принят Google (неверный или удалённый ключ). Создайте новый ключ.';
+  }
+  if (/PERMISSION_DENIED/i.test(msg)) {
+    return 'У сервисного аккаунта нет доступа к Firestore (нужна роль Cloud Datastore User / Firebase Admin).';
+  }
+  if (/NOT_FOUND/i.test(msg)) {
+    return 'База Firestore не найдена: проверьте проект ключа и FIRESTORE_DATABASE_ID.';
+  }
+  return msg.slice(0, 300);
+}
+
 function toFirestoreDoc(p: GearProduct) {
   const { id: _id, ...rest } = p;
   return {
@@ -407,8 +425,10 @@ export class FirestoreCatalogStore extends CatalogStore {
   private readyPromise: Promise<void>;
   private storageAvailable = true;
   private readonly realtime: boolean;
+  private readonly seedProducts: GearProduct[];
   private loadedAt = 0;
   private loading: Promise<void> | null = null;
+  private initFailedAt = 0;
 
   /**
    * @param options.realtime true (long-running server): keep a live snapshot listener.
@@ -422,7 +442,25 @@ export class FirestoreCatalogStore extends CatalogStore {
     this.ctx = ctx;
     this.db = ctx.db;
     this.realtime = options?.realtime ?? true;
-    this.readyPromise = this.init(options?.seedProducts ?? INITIAL_PRODUCTS);
+    this.seedProducts = options?.seedProducts ?? INITIAL_PRODUCTS;
+    // Show the starter catalog until Firestore answers, so the site never goes blank
+    this.products = this.seedProducts.map((p) => normalizeProductRecord(p));
+    this.readyPromise = this.safeInit();
+  }
+
+  /** Never rejects: a failed connection must not crash the process (fatal on serverless). */
+  private safeInit(): Promise<void> {
+    return this.init(this.seedProducts).then(
+      () => {
+        this.lastError = null;
+        this.initFailedAt = 0;
+      },
+      (err) => {
+        this.initFailedAt = Date.now();
+        this.lastError = describeFirestoreError(err);
+        console.error('Firestore недоступен:', this.lastError);
+      }
+    );
   }
 
   private async loadOnce(): Promise<void> {
@@ -434,8 +472,13 @@ export class FirestoreCatalogStore extends CatalogStore {
   }
 
   async refresh(maxAgeMs = 5000): Promise<void> {
-    if (this.realtime) return;
     await this.readyPromise;
+    // Retry a failed connection at most every 30 s
+    if (this.initFailedAt && Date.now() - this.initFailedAt > 30_000) {
+      this.readyPromise = this.safeInit();
+      await this.readyPromise;
+    }
+    if (this.realtime || this.initFailedAt) return;
     if (Date.now() - this.loadedAt < maxAgeMs) return;
     if (!this.loading) {
       this.loading = this.loadOnce().finally(() => {
@@ -476,6 +519,7 @@ export class FirestoreCatalogStore extends CatalogStore {
           }
         },
         (err) => {
+          this.lastError = describeFirestoreError(err);
           console.error('Firestore products listener error:', err.message);
           if (!resolved) {
             resolved = true;

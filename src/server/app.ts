@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { CLUB_CONTACT, validateHumanName, validatePhone, type GearProduct } from '../utils/storeLogic.js';
 import seedCatalog from '../../data/catalog.json' with { type: 'json' };
-import { getFirebaseAdmin, type FirebaseAdminContext } from './firebaseAdmin.js';
+import { firebaseConfigError, getFirebaseAdmin, type FirebaseAdminContext } from './firebaseAdmin.js';
 import { FileCatalogStore, FirestoreCatalogStore, type CatalogStore } from './catalogStore.js';
 import { FileDocStore, FirestoreDocStore, MemoryDocStore, type DocStore } from './docStore.js';
 import { AuthService, loadOrCreateSecret, type BlockRecord, type CustomerSession, type LoginRequest } from './authService.js';
@@ -49,6 +49,7 @@ export function createServices(opts: { serverless: boolean }): Services {
   const botToken = getBotToken();
   const tmp = (name: string) => path.join(serverless ? os.tmpdir() : path.join(process.cwd(), 'data'), name);
 
+  if (firebaseConfigError) warnings.push(firebaseConfigError);
   if (!firebase) {
     warnings.push(
       serverless
@@ -238,6 +239,8 @@ export function createApp(svc: Services): Express {
       bot: Boolean(svc.bot),
       appUrl: svc.appUrl || null,
       products: catalog.listProducts().length,
+      firebaseProject: firebase?.projectId || null,
+      storageError: catalog.lastError,
       warnings: svc.warnings,
     });
   });
