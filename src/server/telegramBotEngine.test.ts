@@ -333,3 +333,26 @@ test('Firestore connection errors never crash the process and are reported', asy
   assert.equal(store.listProducts().length, 2, 'starter catalog shown while Firestore is unavailable');
   assert.match(store.lastError || '', /FIREBASE_SERVICE_ACCOUNT/);
 });
+
+test('bot token is read even with quotes/spaces around it', async () => {
+  const { getBotToken, botTokenLooksInvalid } = await import('./telegramApi.js');
+  const t = '123456789:AAFakeTokenForTests_abcdefghijklmnopq';
+  assert.equal(getBotToken(`"${t}"`), t);
+  assert.equal(getBotToken(` ${t}\n`), t);
+  assert.equal(getBotToken(`'${t}'`), t);
+  assert.equal(getBotToken('MY_TELEGRAM_BOT_TOKEN'), null);
+  assert.equal(botTokenLooksInvalid('abc'), true);
+  assert.equal(botTokenLooksInvalid(`"${t}"`), false);
+});
+
+test('pasted order text from the cart goes straight to the owner', async () => {
+  const h = harness();
+  await h.text(CLIENT, '/start order');
+  assert.match(h.last(CLIENT)!.text!, /Вставьте/);
+  await h.text(CLIENT, 'Заказ UsmonovTeam\n• Борцовки (42) × 1 = 1150 с.\nИтого: 1150 с.\n\nИмя: Рустам Каримов\nТелефон: +992 92 777-45-67');
+  const owner = h.last(OWNER)!;
+  assert.match(owner.text!, /Заказ через Telegram/);
+  assert.match(owner.text!, /Рустам Каримов/);
+  assert.match(h.last(CLIENT)!.text!, /Заказ передан владельцу/);
+  h.cleanup();
+});

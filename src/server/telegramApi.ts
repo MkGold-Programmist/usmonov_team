@@ -19,9 +19,18 @@ export async function callTelegramApi<T = unknown>(
   return (await resp.json().catch(() => ({ ok: false }))) as TelegramResponse<T>;
 }
 
-export function getBotToken(): string | null {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  return token && token !== 'MY_TELEGRAM_BOT_TOKEN' && /^\d+:[\w-]+$/.test(token) ? token : null;
+/**
+ * Bot token from TELEGRAM_BOT_TOKEN. Tolerates quotes, spaces or line breaks around it
+ * (common when pasting into a hosting dashboard).
+ */
+export function getBotToken(raw = process.env.TELEGRAM_BOT_TOKEN): string | null {
+  const match = String(raw || '').match(/\d{6,}:[A-Za-z0-9_-]{30,}/);
+  return match ? match[0] : null;
+}
+
+/** True when TELEGRAM_BOT_TOKEN is set but does not look like a bot token. */
+export function botTokenLooksInvalid(raw = process.env.TELEGRAM_BOT_TOKEN): boolean {
+  return Boolean(raw && raw.trim() && raw.trim() !== 'MY_TELEGRAM_BOT_TOKEN' && !getBotToken(raw));
 }
 
 /** Secret Telegram sends in X-Telegram-Bot-Api-Secret-Token with every webhook call. */

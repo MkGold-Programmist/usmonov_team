@@ -10,7 +10,7 @@ import { AuthService, loadOrCreateSecret, type BlockRecord, type CustomerSession
 import { OrderService, type StoredOrder } from './orderService.js';
 import { TelegramBotEngine, parseOwnerIds, type AdminSession, type ClientSession, type TelegramUpdate } from './telegramBotEngine.js';
 import { firestoreLimiterFactory, memoryLimiterFactory, MemoryRateLimiter, type LimiterFactory } from './rateLimiter.js';
-import { createTelegramTransport, ensureWebhook, getBotToken, getTelegramFileUrl, webhookSecret } from './telegramApi.js';
+import { botTokenLooksInvalid, createTelegramTransport, ensureWebhook, getBotToken, getTelegramFileUrl, webhookSecret } from './telegramApi.js';
 
 export interface Services {
   serverless: boolean;
@@ -57,7 +57,11 @@ export function createServices(opts: { serverless: boolean }): Services {
         : 'FIREBASE_SERVICE_ACCOUNT не задан: каталог и заказы хранятся в локальных файлах.'
     );
   }
-  if (!botToken) warnings.push('TELEGRAM_BOT_TOKEN не задан: бот не работает.');
+  if (botTokenLooksInvalid()) {
+    warnings.push('TELEGRAM_BOT_TOKEN задан, но не похож на токен бота (вид: 123456789:AAAbbb…). Вставьте токен из @BotFather целиком.');
+  } else if (!botToken) {
+    warnings.push('TELEGRAM_BOT_TOKEN не задан: бот не работает.');
+  }
   if (!appUrl) warnings.push('APP_URL не задан: кнопка «Магазин» в боте и webhook недоступны.');
 
   const seed = Array.isArray(seedCatalog) ? (seedCatalog as GearProduct[]) : undefined;
