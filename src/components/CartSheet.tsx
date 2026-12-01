@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Minus, Plus, Trash2, Loader2, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { Minus, Plus, Trash2, Loader2, CheckCircle2, ShieldCheck, Phone, Send, MessageCircle } from 'lucide-react';
 import {
+  buildOrderText,
+  CLUB_CONTACT,
+  validatePhone,
   calculateCartTotals,
   formatCurrency,
   PICKUP_ADDRESS,
@@ -9,7 +12,7 @@ import {
   type CartItem,
 } from '../utils/storeLogic';
 import { fmt, type TranslationStrings } from '../utils/i18n';
-import { api, ApiError, type StoredSession } from '../lib/api';
+import { api, ApiError, openExternal, type StoredSession } from '../lib/api';
 import { Sheet } from './Sheet';
 import { ProductVisual } from './ProductVisual';
 
@@ -25,6 +28,10 @@ interface CartSheetProps {
   onOrderPlaced: () => void;
   onSessionInvalid: () => void;
   onGoShopping: () => void;
+  /** false when the API server is unreachable: the order is sent via WhatsApp/Telegram instead */
+  serverOnline: boolean;
+  onServerOffline: () => void;
+  botUrl: string;
 }
 
 const ADDRESS_KEY = 'ut_last_address';
@@ -41,7 +48,12 @@ export const CartSheet: React.FC<CartSheetProps> = ({
   onOrderPlaced,
   onSessionInvalid,
   onGoShopping,
+  serverOnline,
+  onServerOffline,
+  botUrl,
 }) => {
+  const [phone, setPhone] = useState(session?.user.phone || '+992 ');
+  const [notice, setNotice] = useState<string | null>(null);
   const [name, setName] = useState(session?.user.name || '');
   const [mode, setMode] = useState<'delivery' | 'pickup'>('delivery');
   const [address, setAddress] = useState(() => {
@@ -70,6 +82,36 @@ export const CartSheet: React.FC<CartSheetProps> = ({
 
   const totals = calculateCartTotals(items);
   const hasSoldOut = items.some((i) => i.product.stock <= 0 || i.quantity > i.product.stock);
+
+  /** Offline fallback: validated order text sent straight to the owner. */
+  const sendDirect = async (channel: 'whatsapp' | 'telegram') => {
+    setError(null);
+    setNotice(null);
+    const nameCheck = validateHumanName(name);
+    if (!nameCheck.valid) return setError(nameCheck.error || null);
+    const phoneCheck = validatePhone(phone);
+    if (!phoneCheck.valid) return setError(phoneCheck.error || null);
+    const addrCheck = validateAddress(mode === 'pickup' ? PICKUP_ADDRESS : address);
+    if (!addrCheck.valid) return setError(addrCheck.error || null);
+    const text = buildOrderText({
+      items,
+      name: nameCheck.normalized!,
+      phone: phoneCheck.formatted!,
+      address: addrCheck.normalized!,
+      comment,
+    });
+    if (channel === 'whatsapp') {
+      openExternal(`${CLUB_CONTACT.whatsappUrl}?text=${encodeURIComponent(text)}`);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice(t.textCopied);
+    } catch {
+      // clipboard unavailable
+    }
+    openExternal(botUrl);
+  };
 
   const submit = async () => {
     setError(null);
@@ -115,7 +157,11 @@ export const CartSheet: React.FC<CartSheetProps> = ({
         onRequireLogin();
         return;
       }
-      setError(err instanceof ApiError ? (err.status === 0 ? t.errorNetwork : err.message) : t.errorNetwork);
+      if (err instanceof ApiError && err.status === 0) {
+        onServerOffline();
+        return;
+      }
+      setError(err instanceof ApiError ? err.message : t.errorNetwork);
     } finally {
       setBusy(false);
     }
@@ -178,10 +224,31 @@ export const CartSheet: React.FC<CartSheetProps> = ({
             </div>
           </dl>
           {hasSoldOut && <p className="text-sm text-red">{t.removeOutOfStock}</p>}
-          <button type="button" disabled={busy || hasSoldOut} onClick={submit} className="btn btn-red w-full">
-            {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-            {busy ? t.placing : session ? t.placeOrder : t.loginToOrder}
-          </button>
+          {serverOnline ? (
+            <button type="button" disabled={busy || hasSoldOut} onClick={submit} className="btn btn-red w-full">
+              {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+              {busy ? t.placing : session ? t.placeOrder : t.loginToOrder}
+            </button>
+          ) : (
+            <div className="grid grid-cols-[1fr_auto_auto] gap-2">
+              <button type="button" disabled={hasSoldOut} onClick={() => sendDirect('whatsapp')} className="btn btn-red !px-4 min-w-0">
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span className="truncate">WhatsApp</span>
+              </button>
+              <button
+                type="button"
+                disabled={hasSoldOut}
+                onClick={() => sendDirect('telegram')}
+                className="btn btn-ghost !px-0 w-12"
+                aria-label={t.sendTelegram}
+              >
+                <Send className="w-4 h-4" />
+              </button>
+              <a href={CLUB_CONTACT.phoneHref} className="btn btn-ghost !px-0 w-12" aria-label={t.call}>
+                <Phone className="w-4 h-4" />
+              </a>
+            </div>
+          )}
         </div>
       }
     >
@@ -236,7 +303,9 @@ export const CartSheet: React.FC<CartSheetProps> = ({
       <section className="mt-6 space-y-3" aria-label={t.checkoutTitle}>
         <h3 className="text-base font-semibold">{t.checkoutTitle}</h3>
 
-        {session ? (
+        {!serverOnline ? (
+          <p className="text-sm text-ink-soft leading-relaxed">{t.offlineOrderHint}</p>
+        ) : session ? (
           <p className="flex items-center gap-2 text-sm text-ok">
             <ShieldCheck className="w-4 h-4" />
             {t.verified}: <span className="tabular">{session.user.phone}</span>
@@ -254,6 +323,18 @@ export const CartSheet: React.FC<CartSheetProps> = ({
           autoComplete="name"
         />
 
+        {!serverOnline && (
+          <input
+            className="field tabular"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            aria-label={t.phone}
+          />
+        )}
+
         <div role="radiogroup" className="grid grid-cols-2 gap-2">
           {(['delivery', 'pickup'] as const).map((m) => (
             <button
@@ -270,7 +351,7 @@ export const CartSheet: React.FC<CartSheetProps> = ({
           ))}
         </div>
 
-        {mode === 'delivery' && (
+        {mode === 'delivery' ? (
           <input
             className="field"
             value={address}
@@ -279,6 +360,8 @@ export const CartSheet: React.FC<CartSheetProps> = ({
             aria-label={t.address}
             autoComplete="street-address"
           />
+        ) : (
+          <p className="text-sm text-muted px-1">{PICKUP_ADDRESS} · {CLUB_CONTACT.phoneFormatted}</p>
         )}
 
         <textarea
@@ -307,6 +390,7 @@ export const CartSheet: React.FC<CartSheetProps> = ({
             {error}
           </p>
         )}
+        {notice && <p className="rounded-[14px] bg-ok/10 text-ok px-4 py-3 text-sm">{notice}</p>}
       </section>
     </Sheet>
   );

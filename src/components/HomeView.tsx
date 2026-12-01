@@ -19,6 +19,7 @@ interface HomeViewProps {
   onSelectProduct: (product: GearProduct) => void;
   onQuickAdd: (product: GearProduct) => void;
   onRequireLogin: () => void;
+  serverOnline: boolean;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -32,6 +33,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onSelectProduct,
   onQuickAdd,
   onRequireLogin,
+  serverOnline,
 }) => {
   const [muted, setMuted] = useState(true);
   const inStock = products.filter((p) => p.stock > 0);
@@ -103,7 +105,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
       )}
 
-      <ContactCard t={t} session={session} botUrl={botUrl} onRequireLogin={onRequireLogin} />
+      <ContactCard t={t} session={session} botUrl={botUrl} onRequireLogin={onRequireLogin} serverOnline={serverOnline} />
     </div>
   );
 };

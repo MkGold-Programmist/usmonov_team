@@ -14,6 +14,7 @@ import {
   ensureWritableFetch,
   validatePhone,
   validateAddress,
+  buildOrderText,
   type GearProduct,
   type CartItem,
 } from './storeLogic';
@@ -239,4 +240,17 @@ test('validateAddress requires a realistic address', () => {
   assert.equal(validateAddress('ааааааааа').valid, false);
   assert.equal(validateAddress('12345678').valid, false);
   assert.equal(validateAddress('  г. Худжанд,  ул. Ленина 42 ').normalized, 'г. Худжанд, ул. Ленина 42');
+});
+
+test('buildOrderText produces a complete order message for WhatsApp/Telegram fallback', () => {
+  const text = buildOrderText({
+    items: [{ product: sampleProducts[0], selectedSize: 'L', selectedVariant: '', quantity: 2 }],
+    name: 'Рустам Каримов',
+    phone: '+992 92 777-45-67',
+    address: 'Худжанд, ул. Ленина 42',
+  });
+  assert.match(text, /Шлем для спарринга UsmonovTeam Pro \(L\) × 2 = 840 с\./);
+  assert.match(text, /Итого: 840 с\./);
+  assert.match(text, /Телефон: \+992 92 777-45-67/);
+  assert.doesNotMatch(text, /Комментарий/);
 });

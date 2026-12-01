@@ -9,10 +9,11 @@ interface ContactCardProps {
   session: StoredSession | null;
   botUrl: string;
   onRequireLogin: () => void;
+  serverOnline: boolean;
 }
 
 /** Message to the owner: verified users write right here, others go to the bot or call. */
-export const ContactCard: React.FC<ContactCardProps> = ({ t, session, botUrl, onRequireLogin }) => {
+export const ContactCard: React.FC<ContactCardProps> = ({ t, session, botUrl, onRequireLogin, serverOnline }) => {
   const [body, setBody] = useState('');
   const [honeypot, setHoneypot] = useState('');
   const [busy, setBusy] = useState(false);
@@ -20,6 +21,10 @@ export const ContactCard: React.FC<ContactCardProps> = ({ t, session, botUrl, on
   const [error, setError] = useState<string | null>(null);
 
   const send = async () => {
+    if (!serverOnline) {
+      openExternal(`${CLUB_CONTACT.whatsappUrl}?text=${encodeURIComponent(body.trim())}`);
+      return;
+    }
     if (!session) {
       onRequireLogin();
       return;
@@ -89,12 +94,12 @@ export const ContactCard: React.FC<ContactCardProps> = ({ t, session, botUrl, on
             {error && <p className="text-sm text-[#FF8A90]">{error}</p>}
             <button
               type="button"
-              disabled={busy || (session !== null && body.trim().length < 3)}
+              disabled={busy || ((session !== null || !serverOnline) && body.trim().length < 3)}
               onClick={send}
               className="btn btn-red"
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-              {session ? t.sendMessage : t.loginTitle}
+              {!serverOnline ? t.sendWhatsApp : session ? t.sendMessage : t.loginTitle}
             </button>
           </>
         )}

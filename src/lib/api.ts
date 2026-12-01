@@ -66,6 +66,10 @@ export async function api<T = Record<string, unknown>>(
   } catch {
     throw new ApiError('network', 0);
   }
+  // No API server (static hosting / app without VITE_API_BASE_URL): the SPA fallback returns HTML
+  if (!(resp.headers.get('content-type') || '').includes('application/json')) {
+    throw new ApiError('network', 0);
+  }
   const data = (await resp.json().catch(() => ({}))) as T & { ok?: boolean; error?: string };
   if (!resp.ok || data.ok === false) {
     throw new ApiError(data.error || `HTTP ${resp.status}`, resp.status);

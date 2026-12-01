@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Send, MessageSquareText, Loader2, ShieldCheck } from 'lucide-react';
-import { RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult } from 'firebase/auth';
-import { auth } from '../firebase';
+import type { ConfirmationResult, RecaptchaVerifier } from 'firebase/auth';
+import { getFirebaseAuth } from '../firebase';
 import { api, ApiError, openExternal, type StoredSession, type SessionUser } from '../lib/api';
 import { validateHumanName, validatePhone } from '../utils/storeLogic';
 import type { TranslationStrings } from '../utils/i18n';
@@ -146,8 +146,9 @@ export const AuthSheet: React.FC<AuthSheetProps> = ({ open, t, smsEnabled, onClo
     }
     setBusy(true);
     try {
+      const { auth, RecaptchaVerifier: Verifier, signInWithPhoneNumber } = await getFirebaseAuth();
       if (!recaptcha.current) {
-        recaptcha.current = new RecaptchaVerifier(auth, 'sms-recaptcha', { size: 'invisible' });
+        recaptcha.current = new Verifier(auth, 'sms-recaptcha', { size: 'invisible' });
       }
       confirmation.current = await signInWithPhoneNumber(auth, `+${phoneCheck.digits}`, recaptcha.current);
       setStep('sms-code');
@@ -178,6 +179,7 @@ export const AuthSheet: React.FC<AuthSheetProps> = ({ open, t, smsEnabled, onClo
       const data = await api<{ session: string; user: SessionUser }>('/api/auth/sms', {
         body: { idToken, name: validateHumanName(name).normalized },
       });
+      const { auth, signOut } = await getFirebaseAuth();
       await signOut(auth).catch(() => {});
       onSignedIn({ token: data.session, user: data.user });
     } catch (err) {

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { LogOut, ShieldCheck, Loader2, User, Package, UserCheck, MessageCircle } from 'lucide-react';
-import { formatCurrency } from '../utils/storeLogic';
+import { LogOut, ShieldCheck, Loader2, User, Package, UserCheck, MessageCircle, Send, Phone } from 'lucide-react';
+import { CLUB_CONTACT, formatCurrency } from '../utils/storeLogic';
 import type { TranslationStrings } from '../utils/i18n';
-import { api, ApiError, type StoredSession } from '../lib/api';
+import { api, ApiError, openExternal, type StoredSession } from '../lib/api';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface OrderSummary {
@@ -20,6 +20,8 @@ interface ProfileViewProps {
   session: StoredSession | null;
   onRequireLogin: () => void;
   onLogout: () => void;
+  serverOnline: boolean;
+  botUrl: string;
 }
 
 const STATUS_STYLE: Record<OrderSummary['status'], string> = {
@@ -30,7 +32,7 @@ const STATUS_STYLE: Record<OrderSummary['status'], string> = {
   cancelled: 'bg-red/10 text-red-dark',
 };
 
-export const ProfileView: React.FC<ProfileViewProps> = ({ t, session, onRequireLogin, onLogout }) => {
+export const ProfileView: React.FC<ProfileViewProps> = ({ t, session, onRequireLogin, onLogout, serverOnline, botUrl }) => {
   const [orders, setOrders] = useState<OrderSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,9 +78,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ t, session, onRequireL
               </li>
             ))}
           </ul>
-          <button type="button" onClick={onRequireLogin} className="btn btn-primary w-full mt-6">
-            {t.signIn}
-          </button>
+          {serverOnline ? (
+            <button type="button" onClick={onRequireLogin} className="btn btn-primary w-full mt-6">
+              {t.signIn}
+            </button>
+          ) : (
+            <div className="mt-6 grid gap-2">
+              <p className="text-sm text-muted">{t.offlineOrderHint}</p>
+              <a href={CLUB_CONTACT.whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary w-full">
+                <MessageCircle className="w-4 h-4" />
+                WhatsApp
+              </a>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => openExternal(botUrl)} className="btn btn-ghost">
+                  <Send className="w-4 h-4" />
+                  Telegram
+                </button>
+                <a href={CLUB_CONTACT.phoneHref} className="btn btn-ghost">
+                  <Phone className="w-4 h-4" />
+                  {t.call}
+                </a>
+              </div>
+            </div>
+          )}
         </section>
         <div className="mt-6 flex justify-center">
           <PWAInstallButton label={t.installApp} />

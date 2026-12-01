@@ -60,6 +60,8 @@ export default function App() {
   const [afterLogin, setAfterLogin] = useState<'cart' | null>(null);
   const [session, setSession] = useState<StoredSession | null>(loadSession);
   const [config, setConfig] = useState({ smsEnabled: false, botUsername: CLUB_CONTACT.botUsername });
+  /** null = checking, false = API server unreachable (orders go via WhatsApp/Telegram) */
+  const [serverOnline, setServerOnline] = useState<boolean | null>(null);
 
   const botUrl = `https://t.me/${config.botUsername.replace(/^@/, '')}`;
 
@@ -105,8 +107,11 @@ export default function App() {
     void initNativeShell();
 
     api<{ smsEnabled: boolean; botUsername: string }>('/api/config')
-      .then((c) => setConfig({ smsEnabled: c.smsEnabled, botUsername: c.botUsername || CLUB_CONTACT.botUsername }))
-      .catch(() => {});
+      .then((c) => {
+        setConfig({ smsEnabled: c.smsEnabled, botUsername: c.botUsername || CLUB_CONTACT.botUsername });
+        setServerOnline(true);
+      })
+      .catch(() => setServerOnline(false));
   }, []);
 
   const logout = useCallback(() => {
@@ -267,6 +272,7 @@ export default function App() {
             onSelectProduct={(p) => navigate('shop', p.id)}
             onQuickAdd={quickAdd}
             onRequireLogin={() => requireLogin(null)}
+            serverOnline={serverOnline !== false}
           />
         )}
         {tab === 'gym' && <GymView t={t} botUrl={botUrl} />}
@@ -282,7 +288,14 @@ export default function App() {
           />
         )}
         {tab === 'profile' && (
-          <ProfileView t={t} session={session} onRequireLogin={() => requireLogin(null)} onLogout={logout} />
+          <ProfileView
+            t={t}
+            session={session}
+            serverOnline={serverOnline !== false}
+            botUrl={botUrl}
+            onRequireLogin={() => requireLogin(null)}
+            onLogout={logout}
+          />
         )}
       </main>
 
@@ -360,6 +373,9 @@ export default function App() {
 
       <CartSheet
         open={cartOpen}
+        serverOnline={serverOnline !== false}
+        onServerOffline={() => setServerOnline(false)}
+        botUrl={botUrl}
         items={cart}
         t={t}
         session={session}
