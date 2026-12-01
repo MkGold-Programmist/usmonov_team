@@ -29,19 +29,30 @@ function readWebConfig(): WebConfig {
  * or falls back to GOOGLE_APPLICATION_CREDENTIALS. Returns null when nothing is configured,
  * so the server can still run locally with the file-based catalog.
  */
+/** Set when FIREBASE_SERVICE_ACCOUNT is present but unusable (shown in /api/health). */
+export let firebaseConfigError: string | null = null;
+
 function readServiceAccount(): Record<string, string> | null {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT?.trim();
+  let raw = process.env.FIREBASE_SERVICE_ACCOUNT?.trim();
   if (!raw) return null;
+  // Tolerate the JSON being wrapped in quotes when pasted into a hosting dashboard
+  if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"{') && raw.endsWith('}"'))) {
+    raw = raw.slice(1, -1);
+  }
   try {
     const json = raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf-8');
     const parsed = JSON.parse(json);
     if (parsed && typeof parsed === 'object' && parsed.private_key && parsed.client_email) {
+      // Keys copied through some tools end up with literal "\n" instead of line breaks
+      parsed.private_key = String(parsed.private_key).replace(/\\n/g, '\n');
       return parsed;
     }
+    firebaseConfigError = 'В FIREBASE_SERVICE_ACCOUNT нет полей private_key / client_email — вставлен не тот файл.';
   } catch {
-    // fallthrough
+    firebaseConfigError =
+      'FIREBASE_SERVICE_ACCOUNT не читается как JSON: вставьте всё содержимое файла ключа целиком, от { до }.';
   }
-  console.error('FIREBASE_SERVICE_ACCOUNT задан, но не является корректным JSON сервисного аккаунта.');
+  console.error(firebaseConfigError);
   return null;
 }
 
