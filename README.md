@@ -138,6 +138,11 @@ Workflow `.github/workflows/mobile-build.yml` собирает AAB/APK (Linux) �
 
 **Автоматический релиз:** когда секреты заданы, создайте тег версии (GitHub → Releases → *Draft a new release* → *Choose a tag* → `v1.3.0` → *Create new tag* → *Publish*) — workflow соберёт подписанные APK/AAB и прикрепит их к релизу сам.
 
+### Скачивание APK с сайта
+Сайт раздаёт `downloads/UsmonovTeam.apk` по адресу `/download/UsmonovTeam.apk` (кнопка «Скачать APK» на главной, в профиле и в подвале). Чтобы выложить новую версию — замените этот файл свежим подписанным APK и слейте изменения. Когда приложение появится в Google Play, добавьте в Vercel переменную `VITE_PLAY_STORE_URL` со ссылкой на него: рядом появится кнопка Google Play.
+
+Политика конфиденциальности для Google Play: `https://usmonov-team.vercel.app/privacy.html`.
+
 ### Для публикации понадобится
 - иконка 512×512 (`public/pwa-512x512.png`), скриншоты телефона, описание;
 - политика конфиденциальности (приложение собирает имя, номер и адрес для доставки заказов);

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Home, Dumbbell, ShoppingBag, User, ShoppingCart, Phone, Send } from 'lucide-react';
+import { Home, Dumbbell, ShoppingBag, User, ShoppingCart, Phone, Send, Download } from 'lucide-react';
 import { CLUB_CONTACT, type CartItem, type GearProduct } from './utils/storeLogic';
 import { TRANSLATIONS, type AppLanguage } from './utils/i18n';
 import { useCatalog } from './lib/useCatalog';
@@ -14,6 +14,7 @@ import { AuthSheet } from './components/AuthSheet';
 import { LogoMark } from './components/ProductVisual';
 import { LanguageSwitch } from './components/LanguageSwitch';
 import { ThemeToggle } from './components/ThemeToggle';
+import { APK_URL, showAppDownload } from './components/AppDownload';
 import { useTheme } from './lib/useTheme';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
@@ -323,11 +324,25 @@ export default function App() {
               <Send className="w-4 h-4" />
               {config.botUsername}
             </button>
-            {!IS_NATIVE && (
-              <span className="hidden md:inline-flex">
-                <PWAInstallButton label={t.installApp} />
-              </span>
+            {showAppDownload() ? (
+              <a
+                href={APK_URL}
+                download
+                className="inline-flex items-center gap-2 h-10 px-4 md:px-0 rounded-full bg-paper md:bg-transparent text-ink font-medium hover:text-red"
+              >
+                <Download className="w-4 h-4" />
+                {t.appTitle}
+              </a>
+            ) : (
+              !IS_NATIVE && (
+                <span className="hidden md:inline-flex">
+                  <PWAInstallButton label={t.installApp} />
+                </span>
+              )
             )}
+            <a href="/privacy.html" className="inline-flex items-center h-10 px-1 md:px-0 text-muted hover:text-ink underline-offset-4 hover:underline">
+              {t.privacy}
+            </a>
           </div>
         </div>
       </footer>

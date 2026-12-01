@@ -6,6 +6,7 @@ import { HERO_MEDIA } from '../data/seedData';
 import type { StoredSession } from '../lib/api';
 import { ProductCard } from './ProductCard';
 import { ContactCard } from './ContactCard';
+import { AppDownloadCard } from './AppDownload';
 import { ScheduleBlock } from './GymView';
 
 interface HomeViewProps {
@@ -104,6 +105,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </section>
       )}
+
+      <AppDownloadCard t={t} />
 
       <ContactCard t={t} session={session} botUrl={botUrl} onRequireLogin={onRequireLogin} serverOnline={serverOnline} />
     </div>
