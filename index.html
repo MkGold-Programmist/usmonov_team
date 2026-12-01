@@ -3,6 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <script>
+      // Apply the saved/system theme before first paint (no white flash in dark mode)
+      (function () {
+        try {
+          var t = localStorage.getItem('ut_theme');
+          if (t !== 'dark' && t !== 'light') {
+            t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+          document.documentElement.setAttribute('data-theme', t);
+        } catch (e) {}
+      })();
+    </script>
+    <script>
       (function () {
         try {
           var currentFetch = typeof window.fetch === 'function' ? window.fetch.bind(window) : undefined;

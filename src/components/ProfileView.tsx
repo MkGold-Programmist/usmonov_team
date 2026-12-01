@@ -23,7 +23,7 @@ interface ProfileViewProps {
 }
 
 const STATUS_STYLE: Record<OrderSummary['status'], string> = {
-  new: 'bg-ink text-white',
+  new: 'bg-ink text-on-ink',
   confirmed: 'bg-ok/12 text-ok',
   shipped: 'bg-ok/12 text-ok',
   completed: 'bg-paper text-muted',

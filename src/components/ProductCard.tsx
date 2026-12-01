@@ -42,7 +42,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, categoryLabel
           type="button"
           onClick={() => onQuickAdd(product)}
           aria-label={`${t.addToCart}: ${product.name}`}
-          className="absolute right-2.5 top-2.5 w-10 h-10 rounded-full bg-surface text-ink flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-ink hover:text-white transition-colors"
+          className="absolute right-2.5 top-2.5 w-10 h-10 rounded-full bg-surface text-ink flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-ink hover:text-on-ink transition-colors"
         >
           <Plus className="w-5 h-5" />
         </button>

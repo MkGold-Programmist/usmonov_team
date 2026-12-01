@@ -86,7 +86,7 @@ export const GymView: React.FC<GymViewProps> = ({ t, botUrl }) => {
             </button>
           </div>
         </div>
-        <div className="rounded-[24px] sm:rounded-[28px] overflow-hidden aspect-[4/3] md:aspect-[4/5] bg-ink">
+        <div className="rounded-[24px] sm:rounded-[28px] overflow-hidden aspect-[4/3] md:aspect-[4/5] bg-black">
           <img src={HERO_MEDIA.GYM_PHOTO} alt="" className="w-full h-full object-cover object-[50%_72%]" loading="lazy" />
         </div>
       </section>

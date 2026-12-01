@@ -13,6 +13,8 @@ import { CartSheet } from './components/CartSheet';
 import { AuthSheet } from './components/AuthSheet';
 import { LogoMark } from './components/ProductVisual';
 import { LanguageSwitch } from './components/LanguageSwitch';
+import { ThemeToggle } from './components/ThemeToggle';
+import { useTheme } from './lib/useTheme';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
 export type ActiveTab = 'home' | 'gym' | 'shop' | 'profile';
@@ -43,6 +45,7 @@ export default function App() {
     return saved === 'tj' || saved === 'en' ? saved : 'ru';
   });
   const t = TRANSLATIONS[lang];
+  const { theme, toggle: toggleTheme } = useTheme();
 
   const initialUrl = useMemo(readUrlState, []);
   const [tab, setTab] = useState<ActiveTab>(initialUrl.tab);
@@ -235,6 +238,7 @@ export default function App() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2 shrink-0">
+            <ThemeToggle theme={theme} onToggle={toggleTheme} label={theme === 'dark' ? t.themeLight : t.themeDark} />
             <LanguageSwitch lang={lang} onChange={setLang} />
             <button
               type="button"

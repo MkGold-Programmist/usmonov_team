@@ -106,7 +106,7 @@ export const PWAInstallButton: React.FC<{ label: string }> = ({ label }) => {
 
       {showGuide && (
         <div
-          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-ink/50 p-4"
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="pwa-guide-title"
@@ -150,7 +150,7 @@ export const OfflineIndicator: React.FC<{ label: string }> = ({ label }) => {
   return (
     <div
       role="status"
-      className="fixed top-3 pt-safe left-1/2 -translate-x-1/2 z-[70] flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-xs font-medium text-white"
+      className="fixed top-3 pt-safe left-1/2 -translate-x-1/2 z-[70] flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-xs font-medium text-on-ink"
     >
       <WifiOff className="w-4 h-4" />
       <span>{label}</span>

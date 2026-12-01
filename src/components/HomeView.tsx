@@ -55,7 +55,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
 
-        <div className="order-1 md:order-2 relative rounded-[24px] sm:rounded-[28px] overflow-hidden bg-ink aspect-[4/3] md:aspect-[4/5] max-h-[72vh] md:max-h-[640px] w-full md:justify-self-end">
+        <div className="order-1 md:order-2 relative rounded-[24px] sm:rounded-[28px] overflow-hidden bg-black aspect-[4/3] md:aspect-[4/5] max-h-[72vh] md:max-h-[640px] w-full md:justify-self-end">
           <video
             src={HERO_MEDIA.WRESTLING_VIDEO}
             poster={HERO_MEDIA.HERO_FALLBACK_IMAGE}

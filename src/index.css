@@ -15,12 +15,38 @@
   --color-red: #E10E1A;
   --color-red-dark: #B30A14;
   --color-ok: #12804B;
+  --color-on-ink: #FFFFFF;
+  --color-ink-fixed: #0D0D0F;
 
   --font-display: 'Unbounded', 'Arial Black', system-ui, sans-serif;
   --font-sans: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   --radius-tile: 22px;
   --radius-field: 14px;
+}
+
+/* Dark theme: same structure, inverted ink/paper, brighter red for contrast on dark surfaces */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-ink: #F2F2F4;
+  --color-ink-soft: #C6C8CF;
+  --color-muted: #8E919B;
+  --color-line: #2A2C32;
+  --color-paper: #0E0F12;
+  --color-surface: #18191D;
+  --color-red: #FF3B46;
+  --color-red-dark: #FF5A63;
+  --color-ok: #3FCB82;
+  --color-on-ink: #0E0F12;
+  --color-ink-fixed: #1D1E23;
+  --mat-tile-bg: #1C1D22;
+  --mat-disc: #EDEDF0;
+}
+
+:root {
+  color-scheme: light;
+  --mat-tile-bg: #EEEEF1;
+  --mat-disc: #FFFFFF;
 }
 
 @layer base {
@@ -40,6 +66,7 @@
     font-family: var(--font-sans);
     background: var(--color-paper);
     color: var(--color-ink);
+    transition: background-color 0.25s ease, color 0.25s ease;
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
   }
@@ -76,9 +103,9 @@
   /* The wrestling-circle tile behind product photos */
   .mat-tile {
     position: relative;
-    background: radial-gradient(circle at 50% 52%, #fff 0 44%, transparent 44.4%),
-      radial-gradient(circle at 50% 52%, transparent 0 46%, rgba(225, 14, 26, 0.16) 46.3% 47.6%, transparent 47.9%),
-      #EEEEF1;
+    background: radial-gradient(circle at 50% 52%, var(--mat-disc) 0 44%, transparent 44.4%),
+      radial-gradient(circle at 50% 52%, transparent 0 46%, rgba(225, 14, 26, 0.22) 46.3% 47.6%, transparent 47.9%),
+      var(--mat-tile-bg);
     overflow: hidden;
   }
 
@@ -111,7 +138,7 @@
     border-radius: 999px;
     font-weight: 600;
     font-size: 15px;
-    transition: background-color 0.15s, color 0.15s, opacity 0.15s, transform 0.1s;
+    transition: background-color 0.2s, color 0.2s, opacity 0.15s, transform 0.1s;
     white-space: nowrap;
   }
   .btn:active {
@@ -123,7 +150,7 @@
   }
   .btn-primary {
     background: var(--color-ink);
-    color: #fff;
+    color: var(--color-on-ink);
   }
   .btn-primary:hover {
     background: var(--color-ink-soft);
@@ -161,7 +188,7 @@
   .chip[aria-pressed='true'],
   .chip[aria-selected='true'] {
     background: var(--color-ink);
-    color: #fff;
+    color: var(--color-on-ink);
     box-shadow: none;
   }
 }
