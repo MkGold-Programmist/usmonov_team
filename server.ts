@@ -145,7 +145,7 @@ app.get('/api/health', (_req, res) => {
 app.get('/api/config', (_req, res) => {
   res.json({
     ok: true,
-    smsEnabled: Boolean(firebase) && process.env.AUTH_SMS_ENABLED !== 'false',
+    smsEnabled: Boolean(firebase) && process.env.AUTH_SMS_ENABLED === 'true',
     telegramEnabled: Boolean(botEngine),
     botUsername: `@${botUsername}`,
     backend: catalogStore.backend,
@@ -189,6 +189,25 @@ app.get('/api/products/stream', (req, res) => {
 
 const loginStartLimiter = new RateLimiter(8, 10 * 60_000);
 const smsVerifyLimiter = new RateLimiter(10, 60 * 60_000);
+
+const phoneLoginLimiter = new RateLimiter(5, 10 * 60_000);
+
+app.post('/api/auth/phone', async (req, res) => {
+  if (!phoneLoginLimiter.hit(req.ip || 'unknown')) {
+    res.status(429).json({ ok: false, error: 'Слишком много попыток входа. Подождите 10 минут.' });
+    return;
+  }
+  if (req.body?.website) {
+    res.status(400).json({ ok: false, error: 'Не удалось войти.' });
+    return;
+  }
+  const result = await authService.simplePhoneLogin(String(req.body?.name || ''), String(req.body?.phone || ''));
+  if (!result.ok) {
+    res.status(400).json(result);
+    return;
+  }
+  res.json({ ok: true, session: result.session, user: publicUser(authService.verifySession(result.session)!) });
+});
 
 app.post('/api/auth/telegram/start', (req, res) => {
   if (!botEngine) {

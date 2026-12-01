@@ -258,3 +258,17 @@ test('validateClientTelegramPhone and safe paths', () => {
   assert.throws(() => resolveSafeChildPath('/tmp/x', '..'));
   assert.match(resolveSafeChildPath('/tmp/x', '../../etc/passwd'), /^\/tmp\/x\/passwd$/);
 });
+
+test('simple phone sign-in: accepts real-looking data, rejects fakes and blocked numbers', async () => {
+  const h = harness();
+  const ok = await h.auth.simplePhoneLogin('рустам каримов', '+992 92 777 45 67');
+  assert.ok(ok.ok);
+  const s = h.auth.verifySession((ok as { session: string }).session)!;
+  assert.equal(s.via, 'phone');
+  assert.equal(s.phone, '+992 92 777-45-67');
+  assert.equal((await h.auth.simplePhoneLogin('тест', '+992 92 777 45 67')).ok, false);
+  assert.equal((await h.auth.simplePhoneLogin('Рустам Каримов', '+992 92 000 00 00')).ok, false);
+  await h.auth.block({ phoneDigits: '992927774567' }, 'fake');
+  assert.equal((await h.auth.simplePhoneLogin('Рустам Каримов', '927774567')).ok, false);
+  h.cleanup();
+});

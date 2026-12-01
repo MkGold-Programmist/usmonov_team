@@ -11,7 +11,7 @@ export const IS_NATIVE = Capacitor.isNativePlatform();
 export interface SessionUser {
   name: string;
   phone: string;
-  via: 'telegram' | 'sms';
+  via: 'telegram' | 'sms' | 'phone';
   telegramLinked: boolean;
 }
 

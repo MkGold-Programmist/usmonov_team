@@ -37,7 +37,7 @@ export interface StoredOrder {
   address: string;
   comment: string;
   telegramId?: number;
-  verifiedVia: 'telegram' | 'sms';
+  verifiedVia: 'telegram' | 'sms' | 'phone';
   lines: OrderLineRecord[];
   itemCount: number;
   subtotal: number;
@@ -76,7 +76,9 @@ export function formatOrderForOwner(id: string, o: StoredOrder): string {
     `🛒 Заказ ${o.number}  ·  ${ORDER_STATUS_LABELS[o.status]}`,
     `━━━━━━━━━━━━━━━━━━━━`,
     `👤 ${o.customerName}`,
-    `📱 ${o.phone}  ✓ подтверждён (${o.verifiedVia === 'telegram' ? 'Telegram' : 'SMS'})`,
+    o.verifiedVia === 'phone'
+      ? `📱 ${o.phone}  (введён на сайте — позвоните для подтверждения)`
+      : `📱 ${o.phone}  ✓ подтверждён (${o.verifiedVia === 'telegram' ? 'Telegram' : 'SMS'})`,
     o.telegramId ? `💬 Telegram ID: ${o.telegramId}` : '',
     `📍 ${o.address}`,
     o.comment ? `📝 ${o.comment}` : '',

@@ -25,6 +25,7 @@ export const AuthSheet: React.FC<AuthSheetProps> = ({ open, t, smsEnabled, onClo
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deepLink, setDeepLink] = useState('');
+  const [honeypot, setHoneypot] = useState('');
   const loginToken = useRef<string | null>(null);
   const confirmation = useRef<ConfirmationResult | null>(null);
   const recaptcha = useRef<RecaptchaVerifier | null>(null);
@@ -49,6 +50,30 @@ export const AuthSheet: React.FC<AuthSheetProps> = ({ open, t, smsEnabled, onClo
     const res = validateHumanName(name);
     if (!res.valid) setError(res.error || null);
     return res.valid ? res.normalized! : null;
+  };
+
+  // ------------------------------------------------------------ simple phone
+
+  const simpleLogin = async () => {
+    setError(null);
+    const normalized = checkName();
+    if (!normalized) return;
+    const phoneCheck = validatePhone(phone);
+    if (!phoneCheck.valid) {
+      setError(phoneCheck.error || null);
+      return;
+    }
+    setBusy(true);
+    try {
+      const data = await api<{ session: string; user: SessionUser }>('/api/auth/phone', {
+        body: { name: normalized, phone, website: honeypot },
+      });
+      onSignedIn({ token: data.session, user: data.user });
+    } catch (err) {
+      setError(describe(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   // ------------------------------------------------------------ Telegram
@@ -175,51 +200,62 @@ export const AuthSheet: React.FC<AuthSheetProps> = ({ open, t, smsEnabled, onClo
 
         {step === 'form' && (
           <>
-            <label className="block">
-              <span className="block text-sm font-medium mb-1.5">{t.yourName}</span>
+            <div className="space-y-3">
+              <label className="block">
+                <span className="block text-sm font-medium mb-1.5">{t.yourName}</span>
+                <input
+                  className="field"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  autoComplete="name"
+                  placeholder="Рустам Каримов"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-sm font-medium mb-1.5">{t.phone}</span>
+                <input
+                  className="field tabular"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </label>
               <input
-                className="field"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoComplete="name"
-                placeholder="Рустам Каримов"
+                type="text"
+                tabIndex={-1}
+                aria-hidden="true"
+                autoComplete="off"
+                value={honeypot}
+                onChange={(e) => setHoneypot(e.target.value)}
+                className="absolute -left-[9999px] w-px h-px opacity-0"
               />
-            </label>
-
-            <div className="rounded-[22px] bg-surface p-4 space-y-3">
-              <button type="button" disabled={busy} onClick={startTelegram} className="btn btn-primary w-full">
-                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                {t.loginViaTelegram}
+              <button type="button" disabled={busy} onClick={simpleLogin} className="btn btn-primary w-full">
+                {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+                {t.signIn}
               </button>
-              <p className="text-[13px] text-muted text-center">{t.loginViaTelegramHint}</p>
             </div>
 
-            {smsEnabled && (
-              <>
-                <div className="flex items-center gap-3 text-sm text-muted" aria-hidden="true">
-                  <span className="h-px flex-1 bg-line" />
-                  {t.or}
-                  <span className="h-px flex-1 bg-line" />
-                </div>
-                <div className="space-y-3">
-                  <label className="block">
-                    <span className="block text-sm font-medium mb-1.5">{t.phone}</span>
-                    <input
-                      className="field tabular"
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                    />
-                  </label>
-                  <button type="button" disabled={busy} onClick={startSms} className="btn btn-ghost w-full">
-                    <MessageSquareText className="w-4 h-4" />
-                    {t.loginViaSms}
-                  </button>
-                </div>
-              </>
-            )}
+            <div className="flex items-center gap-3 text-sm text-muted" aria-hidden="true">
+              <span className="h-px flex-1 bg-line" />
+              {t.or}
+              <span className="h-px flex-1 bg-line" />
+            </div>
+
+            <div className="rounded-[22px] bg-surface p-4 space-y-3">
+              <p className="text-[13px] text-muted">{t.telegramOptional}</p>
+              <button type="button" disabled={busy} onClick={startTelegram} className="btn btn-ghost w-full">
+                <Send className="w-4 h-4" />
+                {t.loginViaTelegram}
+              </button>
+              {smsEnabled && (
+                <button type="button" disabled={busy} onClick={startSms} className="btn btn-ghost w-full">
+                  <MessageSquareText className="w-4 h-4" />
+                  {t.loginViaSms}
+                </button>
+              )}
+            </div>
           </>
         )}
 

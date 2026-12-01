@@ -81,8 +81,10 @@ const ru = {
   removeOutOfStock: 'Уберите товары, которых нет в наличии.',
   remove: 'Удалить',
 
+  signIn: 'Войти',
+  telegramOptional: 'Подтвердите номер в Telegram — заказы с подтверждённым номером обрабатываются быстрее, а статусы приходят в бот.',
   loginTitle: 'Вход по номеру телефона',
-  loginLead: 'Номер нужен, чтобы владелец мог связаться с вами. Мы подтверждаем его, чтобы защитить магазин от фейковых заказов.',
+  loginLead: 'Укажите настоящее имя и номер — владелец позвонит, чтобы подтвердить заказ.',
   loginViaTelegram: 'Подтвердить через Telegram',
   loginViaTelegramHint: 'Бесплатно. Откроется бот — нажмите «Поделиться номером».',
   loginViaSms: 'Получить SMS-код',
@@ -95,7 +97,7 @@ const ru = {
   or: 'или',
   logout: 'Выйти',
   loggedInAs: 'Вы вошли как',
-  verified: 'Номер подтверждён',
+  verified: 'Ваш номер',
 
   profileTitle: 'Профиль',
   myOrders: 'Мои заказы',
@@ -202,8 +204,10 @@ const tj: TranslationStrings = {
   removeOutOfStock: 'Молҳоеро, ки дар анбор нестанд, хориҷ кунед.',
   remove: 'Хориҷ кардан',
 
+  signIn: 'Ворид шудан',
+  telegramOptional: 'Рақамро дар Telegram тасдиқ кунед — фармоишҳо бо рақами тасдиқшуда тезтар коркард мешаванд ва ҳолатҳо ба бот меоянд.',
   loginTitle: 'Воридшавӣ бо рақами телефон',
-  loginLead: 'Рақам лозим аст, то соҳиб бо шумо тамос гирад. Мо онро тасдиқ мекунем, то мағозаро аз фармоишҳои қалбакӣ ҳифз кунем.',
+  loginLead: 'Номи ҳақиқӣ ва рақамро нависед — соҳиб барои тасдиқи фармоиш занг мезанад.',
   loginViaTelegram: 'Тасдиқ тавассути Telegram',
   loginViaTelegramHint: 'Ройгон. Бот кушода мешавад — «Мубодилаи рақам»-ро пахш кунед.',
   loginViaSms: 'Гирифтани рамзи SMS',
@@ -216,7 +220,7 @@ const tj: TranslationStrings = {
   or: 'ё',
   logout: 'Баромадан',
   loggedInAs: 'Шумо ворид шудед ҳамчун',
-  verified: 'Рақам тасдиқ шуд',
+  verified: 'Рақами шумо',
 
   profileTitle: 'Профил',
   myOrders: 'Фармоишҳои ман',
@@ -321,8 +325,10 @@ const en: TranslationStrings = {
   removeOutOfStock: 'Remove items that are out of stock.',
   remove: 'Remove',
 
+  signIn: 'Sign in',
+  telegramOptional: 'Verify your number in Telegram — verified orders are handled faster and status updates arrive in the bot.',
   loginTitle: 'Sign in with your phone',
-  loginLead: 'The owner needs your number to contact you. We verify it to protect the shop from fake orders.',
+  loginLead: 'Enter your real name and phone — the owner will call to confirm your order.',
   loginViaTelegram: 'Verify with Telegram',
   loginViaTelegramHint: 'Free. The bot opens — tap “Share phone number”.',
   loginViaSms: 'Get SMS code',
@@ -335,7 +341,7 @@ const en: TranslationStrings = {
   or: 'or',
   logout: 'Sign out',
   loggedInAs: 'Signed in as',
-  verified: 'Phone verified',
+  verified: 'Your phone',
 
   profileTitle: 'Profile',
   myOrders: 'My orders',

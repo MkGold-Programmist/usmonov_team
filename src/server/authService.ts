@@ -9,7 +9,7 @@ export interface CustomerSession {
   sub: string;
   phone: string;
   name: string;
-  via: 'telegram' | 'sms';
+  via: 'telegram' | 'sms' | 'phone';
   tg?: number;
   iat: number;
   exp: number;
@@ -129,6 +129,38 @@ export class AuthService {
   async unblock(target: { phoneDigits?: string; telegramId?: number }): Promise<void> {
     if (target.phoneDigits) await this.blocklist.delete(`phone_${target.phoneDigits}`);
     if (target.telegramId) await this.blocklist.delete(`tg_${target.telegramId}`);
+  }
+
+  // ------------------------------------------------- simple phone sign-in
+
+  /**
+   * Simple sign-in: real-looking name + phone format check, no SMS.
+   * Fake patterns, blocked numbers and bursts are rejected; the owner sees that the number was typed manually.
+   */
+  async simplePhoneLogin(
+    rawName: string,
+    rawPhone: string
+  ): Promise<{ ok: true; session: string } | { ok: false; error: string }> {
+    const nameCheck = validateHumanName(String(rawName || ''));
+    if (!nameCheck.valid || !nameCheck.normalized) {
+      return { ok: false, error: nameCheck.error || 'Введите настоящее имя и фамилию.' };
+    }
+    const phoneCheck = validatePhone(String(rawPhone || ''));
+    if (!phoneCheck.valid || !phoneCheck.formatted || !phoneCheck.digits) {
+      return { ok: false, error: phoneCheck.error || 'Введите корректный номер телефона.' };
+    }
+    if (await this.isBlocked(phoneCheck.digits)) {
+      return { ok: false, error: 'Этот номер заблокирован владельцем магазина.' };
+    }
+    return {
+      ok: true,
+      session: this.issueSession({
+        sub: phoneCheck.digits,
+        phone: phoneCheck.formatted,
+        name: nameCheck.normalized,
+        via: 'phone',
+      }),
+    };
   }
 
   // ------------------------------------------------- Telegram phone sign-in
