@@ -24,6 +24,13 @@
 }
 
 @layer base {
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
   html {
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
@@ -39,7 +46,8 @@
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
+    overflow-wrap: anywhere;
     text-wrap: balance;
   }
 
@@ -165,13 +173,11 @@
   .no-scrollbar {
     scrollbar-width: none;
   }
+  /* env() for iOS/browsers, --safe-area-* vars injected by Capacitor on Android edge-to-edge */
   .pt-safe {
-    padding-top: env(safe-area-inset-top, 0px);
+    padding-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   }
   .pb-safe {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-  }
-  .bottom-safe {
-    bottom: env(safe-area-inset-bottom, 0px);
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
   }
 }

@@ -39,13 +39,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const labels = CATEGORY_LABELS[lang];
 
   return (
-    <div className="space-y-14 sm:space-y-20 pb-10">
+    <div className="space-y-10 sm:space-y-20 pb-6">
       {/* Hero: the mat itself. Video on one side, the promise on the other. */}
       <section className="grid md:grid-cols-[1.1fr_0.9fr] gap-6 md:gap-10 items-center">
         <div className="order-2 md:order-1">
-          <h1 className="text-[34px] leading-[1.05] sm:text-5xl lg:text-6xl font-semibold">{t.heroTitle}</h1>
-          <p className="mt-5 text-[16px] sm:text-lg text-ink-soft leading-relaxed max-w-xl">{t.heroLead}</p>
-          <div className="mt-7 flex flex-wrap gap-3">
+          <h1 className="text-[28px] leading-[1.1] sm:text-5xl lg:text-6xl font-semibold">{t.heroTitle}</h1>
+          <p className="mt-4 text-[15px] sm:text-lg text-ink-soft leading-relaxed max-w-xl">{t.heroLead}</p>
+          <div className="mt-6 grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 sm:gap-3">
             <button type="button" onClick={onNavigateGym} className="btn btn-primary">
               {t.heroCtaGym}
             </button>
@@ -55,7 +55,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
 
-        <div className="order-1 md:order-2 relative rounded-[28px] overflow-hidden bg-ink aspect-[4/3] md:aspect-[4/5] max-h-[72vh] md:max-h-[640px] w-full md:justify-self-end">
+        <div className="order-1 md:order-2 relative rounded-[24px] sm:rounded-[28px] overflow-hidden bg-ink aspect-[4/3] md:aspect-[4/5] max-h-[72vh] md:max-h-[640px] w-full md:justify-self-end">
           <video
             src={HERO_MEDIA.WRESTLING_VIDEO}
             poster={HERO_MEDIA.HERO_FALLBACK_IMAGE}
@@ -83,7 +83,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {featured.length > 0 && (
         <section>
           <div className="flex items-end justify-between gap-4">
-            <h2 className="text-2xl sm:text-3xl font-semibold">{t.featured}</h2>
+            <h2 className="text-xl sm:text-3xl font-semibold">{t.featured}</h2>
             <button type="button" onClick={onNavigateShop} className="text-[15px] font-medium underline underline-offset-4 decoration-line hover:decoration-ink">
               {t.seeAll}
             </button>

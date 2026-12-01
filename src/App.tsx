@@ -12,6 +12,7 @@ import { ProfileView } from './components/ProfileView';
 import { CartSheet } from './components/CartSheet';
 import { AuthSheet } from './components/AuthSheet';
 import { LogoMark } from './components/ProductVisual';
+import { LanguageSwitch } from './components/LanguageSwitch';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
 export type ActiveTab = 'home' | 'gym' | 'shop' | 'profile';
@@ -203,11 +204,16 @@ export default function App() {
     <div className="min-h-dvh flex flex-col">
       <OfflineIndicator label={t.offline} />
 
-      <header className="sticky top-0 z-40 bg-paper/90 backdrop-blur-md pt-safe">
-        <div className="max-w-[1200px] mx-auto h-16 px-4 sm:px-6 flex items-center gap-6">
-          <button type="button" onClick={() => navigate('home')} className="flex items-center gap-2.5 shrink-0" aria-label="UsmonovTeam">
-            <LogoMark className="w-9 h-9" />
-            <span className="font-display text-[17px] font-semibold tracking-tight">
+      <header className="sticky top-0 z-40 bg-paper/85 backdrop-blur-xl pt-safe">
+        <div className="max-w-[1200px] mx-auto h-14 md:h-16 px-4 sm:px-6 flex items-center gap-3 md:gap-6">
+          <button
+            type="button"
+            onClick={() => navigate('home')}
+            className="flex items-center gap-2 min-w-0 shrink"
+            aria-label="UsmonovTeam"
+          >
+            <LogoMark className="w-8 h-8 md:w-9 md:h-9 shrink-0" />
+            <span className="font-display text-[15px] md:text-[17px] font-semibold tracking-tight truncate">
               Usmonov<span className="text-red">Team</span>
             </span>
           </button>
@@ -228,22 +234,8 @@ export default function App() {
             ))}
           </nav>
 
-          <div className="ml-auto flex items-center gap-2">
-            <div role="group" aria-label="Язык" className="flex items-center rounded-full bg-surface p-1">
-              {(['ru', 'tj', 'en'] as const).map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  onClick={() => setLang(l)}
-                  aria-pressed={lang === l}
-                  className={`h-8 px-2.5 rounded-full text-[13px] font-medium transition-colors ${
-                    lang === l ? 'bg-ink text-white' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {l === 'ru' ? 'РУ' : l === 'tj' ? 'ТҶ' : 'EN'}
-                </button>
-              ))}
-            </div>
+          <div className="ml-auto flex items-center gap-2 shrink-0">
+            <LanguageSwitch lang={lang} onChange={setLang} />
             <button
               type="button"
               onClick={() => setCartOpen(true)}
@@ -258,7 +250,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-4 sm:pt-8">
+      <main className="flex-1 w-full min-w-0 max-w-[1200px] mx-auto px-4 sm:px-6 pt-3 sm:pt-8">
         {tab === 'home' && (
           <HomeView
             products={products}
@@ -290,24 +282,35 @@ export default function App() {
         )}
       </main>
 
-      <footer className="mt-10 bg-surface pb-[calc(80px+env(safe-area-inset-bottom))] md:pb-0">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 flex flex-col md:flex-row md:items-center justify-between gap-5 text-sm text-muted">
+      <footer className="mt-12 md:mt-16 w-full bg-surface pb-[calc(76px+env(safe-area-inset-bottom))] md:pb-0">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-7 md:py-8 flex flex-col md:flex-row md:items-center justify-between gap-5 text-sm text-muted">
           <div className="flex items-center gap-3">
             <LogoMark className="w-8 h-8" />
             <p>
               © {new Date().getFullYear()} UsmonovTeam · {t.city}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <a href={CLUB_CONTACT.phoneHref} className="inline-flex items-center gap-2 text-ink font-medium tabular hover:text-red">
+          <div className="flex flex-wrap items-center gap-2 md:gap-x-6">
+            <a
+              href={CLUB_CONTACT.phoneHref}
+              className="inline-flex items-center gap-2 h-10 px-4 md:px-0 rounded-full bg-paper md:bg-transparent text-ink font-medium tabular hover:text-red"
+            >
               <Phone className="w-4 h-4" />
               {CLUB_CONTACT.phoneFormatted}
             </a>
-            <button type="button" onClick={() => openExternal(botUrl)} className="inline-flex items-center gap-2 text-ink font-medium hover:text-red">
+            <button
+              type="button"
+              onClick={() => openExternal(botUrl)}
+              className="inline-flex items-center gap-2 h-10 px-4 md:px-0 rounded-full bg-paper md:bg-transparent text-ink font-medium hover:text-red"
+            >
               <Send className="w-4 h-4" />
               {config.botUsername}
             </button>
-            {!IS_NATIVE && <PWAInstallButton label={t.installApp} />}
+            {!IS_NATIVE && (
+              <span className="hidden md:inline-flex">
+                <PWAInstallButton label={t.installApp} />
+              </span>
+            )}
           </div>
         </div>
       </footer>
@@ -315,9 +318,9 @@ export default function App() {
       {/* Phone tab bar */}
       <nav
         aria-label="Навигация"
-        className="md:hidden fixed inset-x-0 bottom-0 z-40 bg-surface/95 backdrop-blur-md border-t border-line pb-safe"
+        className="md:hidden fixed inset-x-0 bottom-0 z-40 bg-surface/90 backdrop-blur-xl border-t border-line/70 pb-safe"
       >
-        <div className="grid grid-cols-5 h-16">
+        <div className="grid grid-cols-5 h-[60px] max-w-md mx-auto">
           {[...navItems.slice(0, 3), { id: 'cart' as const, label: t.cart, icon: ShoppingCart }, navItems[3]].map((item) => {
             const Icon = item.icon;
             const isCart = item.id === 'cart';
@@ -328,20 +331,23 @@ export default function App() {
                 type="button"
                 onClick={() => (isCart ? setCartOpen(true) : navigate(item.id as ActiveTab))}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
+                className={`min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium transition-colors ${
                   active ? 'text-ink' : 'text-muted'
                 }`}
               >
-                <span className="relative">
-                  <Icon className="w-[22px] h-[22px]" strokeWidth={active ? 2.3 : 1.8} />
+                <span
+                  className={`relative flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
+                    active ? 'bg-ink/[0.07]' : ''
+                  }`}
+                >
+                  <Icon className="w-[21px] h-[21px]" strokeWidth={active ? 2.2 : 1.8} />
                   {isCart && cartCount > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red text-white text-[11px] leading-[18px] text-center tabular">
+                    <span className="absolute -top-1 right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-red text-white text-[10px] leading-[17px] text-center tabular">
                       {cartCount}
                     </span>
                   )}
                 </span>
-                {item.label}
-                {active && <span className="absolute top-0 h-[3px] w-8 rounded-b-full bg-red" aria-hidden="true" />}
+                <span className="max-w-full truncate px-0.5">{item.label}</span>
               </button>
             );
           })}

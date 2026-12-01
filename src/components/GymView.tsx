@@ -13,9 +13,9 @@ export const ScheduleBlock: React.FC<{ t: TranslationStrings; onMore?: () => voi
     { time: '19:30 – 21:00', who: t.shift3 },
   ];
   return (
-    <section className="rounded-[28px] bg-surface p-6 sm:p-10">
+    <section className="rounded-[24px] sm:rounded-[28px] bg-surface p-5 sm:p-10">
       <div className="flex items-end justify-between gap-4">
-        <h2 className="text-2xl sm:text-3xl font-semibold">{t.scheduleTitle}</h2>
+        <h2 className="text-xl sm:text-3xl font-semibold">{t.scheduleTitle}</h2>
         {onMore && (
           <button type="button" onClick={onMore} className="text-[15px] font-medium underline underline-offset-4 decoration-line hover:decoration-ink">
             {t.navGym}
@@ -28,9 +28,9 @@ export const ScheduleBlock: React.FC<{ t: TranslationStrings; onMore?: () => voi
           <p className="text-sm text-muted">{t.scheduleDays}</p>
           <ol className="mt-3 relative">
             {shifts.map((s, i) => (
-              <li key={s.time} className="relative flex items-baseline gap-4 sm:gap-6 py-3 border-t border-line first:border-t-0">
-                <span className="font-display text-lg sm:text-2xl font-semibold tabular whitespace-nowrap">{s.time}</span>
-                <span className="text-[15px] text-ink-soft">{s.who}</span>
+              <li key={s.time} className="relative flex items-baseline gap-3 sm:gap-6 py-3 border-t border-line first:border-t-0">
+                <span className="font-display text-[17px] sm:text-2xl font-semibold tabular whitespace-nowrap">{s.time}</span>
+                <span className="text-[14px] sm:text-[15px] text-ink-soft min-w-0">{s.who}</span>
                 <span className="ml-auto text-sm text-muted tabular">{i + 1}</span>
               </li>
             ))}
@@ -59,11 +59,11 @@ interface GymViewProps {
 export const GymView: React.FC<GymViewProps> = ({ t, botUrl }) => {
   const program = [t.program1, t.program2, t.program3, t.program4];
   return (
-    <div className="space-y-10 sm:space-y-14 pb-10">
+    <div className="space-y-8 sm:space-y-14 pb-6">
       <section className="grid md:grid-cols-2 gap-6 md:gap-10 items-center">
         <div>
           <p className="text-sm text-muted">{t.city}</p>
-          <h1 className="mt-1 text-[32px] leading-[1.05] sm:text-5xl font-semibold">{t.gymTitle}</h1>
+          <h1 className="mt-1 text-[28px] leading-[1.1] sm:text-5xl font-semibold">{t.gymTitle}</h1>
           <p className="mt-5 text-[16px] sm:text-lg leading-relaxed text-ink-soft max-w-xl">{t.gymLead}</p>
           <dl className="mt-6 grid grid-cols-2 gap-4 max-w-sm">
             <div>
@@ -75,7 +75,7 @@ export const GymView: React.FC<GymViewProps> = ({ t, botUrl }) => {
               <dd className="mt-0.5 font-medium">{t.negotiable}</dd>
             </div>
           </dl>
-          <div className="mt-7 flex flex-wrap gap-3">
+          <div className="mt-6 grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 sm:gap-3">
             <a href={CLUB_CONTACT.phoneHref} className="btn btn-primary">
               <Phone className="w-4 h-4" />
               {t.signUpCall}
@@ -86,15 +86,15 @@ export const GymView: React.FC<GymViewProps> = ({ t, botUrl }) => {
             </button>
           </div>
         </div>
-        <div className="rounded-[28px] overflow-hidden aspect-[4/3] bg-ink">
-          <img src={HERO_MEDIA.GYM_PHOTO} alt="" className="w-full h-full object-cover" loading="lazy" />
+        <div className="rounded-[24px] sm:rounded-[28px] overflow-hidden aspect-[4/3] md:aspect-[4/5] bg-ink">
+          <img src={HERO_MEDIA.GYM_PHOTO} alt="" className="w-full h-full object-cover object-[50%_72%]" loading="lazy" />
         </div>
       </section>
 
       <ScheduleBlock t={t} />
 
       <section>
-        <h2 className="text-2xl sm:text-3xl font-semibold">{t.programTitle}</h2>
+        <h2 className="text-xl sm:text-3xl font-semibold">{t.programTitle}</h2>
         <ul className="mt-5 grid sm:grid-cols-2 gap-3">
           {program.map((item) => (
             <li key={item} className="rounded-[22px] bg-surface px-5 py-4 text-[15px] flex items-center gap-3">

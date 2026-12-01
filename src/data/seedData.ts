@@ -3,7 +3,7 @@ import type { GearProduct, SportCourse } from '../utils/storeLogic';
 export const HERO_MEDIA = {
   WRESTLING_VIDEO: '/assets/aistudio/video_2026-11-24_20-13-43_214f8687.mp4',
   HERO_FALLBACK_IMAGE: '/assets/images/hero_poster.jpg',
-  GYM_PHOTO: '/assets/images/hero_azamzal_gym_1794305483102.jpg',
+  GYM_PHOTO: '/assets/images/gym_frame.jpg',
 };
 
 export const GENERATED_IMAGES = {
