@@ -3,377 +3,272 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CatalogStore, resolveSafeChildPath } from './catalogStore';
+import { FileCatalogStore, resolveSafeChildPath } from './catalogStore';
 import {
   TelegramBotEngine,
   isOwnerTelegramId,
+  parseOwnerIds,
   validateClientTelegramPhone,
   type TelegramReplyMarkup,
+  type TelegramUpdate,
 } from './telegramBotEngine';
+import { AuthService } from './authService';
+import { MemoryDocStore } from './docStore';
+import { OrderService, type StoredOrder } from './orderService';
 import { INITIAL_PRODUCTS } from '../data/seedData';
-import { CLUB_CONTACT } from '../utils/storeLogic';
+import type { BlockRecord } from './authService';
+
+const OWNER = 979409624;
+const CLIENT = 555000111;
 
 interface SentEvent {
-  type: 'send' | 'edit' | 'answer';
+  type: 'send' | 'edit' | 'answer' | 'photo';
   chatId?: number | string;
-  messageId?: number;
   text?: string;
   replyMarkup?: TelegramReplyMarkup;
 }
 
-function createTempCatalogHarness() {
+function harness() {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'usmonov-bot-test-'));
-  const store = new CatalogStore({
+  const store = new FileCatalogStore({
     dataFilePath: path.join(tempDir, 'catalog.json'),
     uploadsDir: path.join(tempDir, 'uploads'),
-    initialProducts: INITIAL_PRODUCTS.slice(0, 3),
+    initialProducts: INITIAL_PRODUCTS.slice(0, 3).map((p) => ({ ...p, stock: 5 })),
   });
-
+  const blocklist = new MemoryDocStore<BlockRecord>();
+  const orderDocs = new MemoryDocStore<StoredOrder>();
+  const auth = new AuthService(blocklist, { secret: 'x'.repeat(40) });
+  const orders = new OrderService(store, orderDocs, auth);
   const events: SentEvent[] = [];
   const engine = new TelegramBotEngine({
     store,
-    appUrl: 'https://usmonovtime.tj',
+    auth,
+    orders,
+    ownerIds: [String(OWNER)],
+    appUrl: 'https://usmonov.example',
     transport: {
       sendMessage: async (chatId, text, replyMarkup) => {
         events.push({ type: 'send', chatId, text, replyMarkup });
       },
-      editMessageText: async (chatId, messageId, text, replyMarkup) => {
-        events.push({ type: 'edit', chatId, messageId, text, replyMarkup });
+      editMessageText: async (chatId, _m, text, replyMarkup) => {
+        events.push({ type: 'edit', chatId, text, replyMarkup });
       },
       answerCallbackQuery: async (_id, text) => {
         events.push({ type: 'answer', text });
       },
-      downloadPhoto: async (fileId) => ({
-        buffer: Buffer.from(`fake-jpeg-data-${fileId}`),
-        extension: '.jpg',
-      }),
+      downloadPhoto: async (fileId) => ({ buffer: Buffer.from(`jpeg-${fileId}`), extension: '.jpg' }),
     },
   });
+  orders.setNotifier(engine);
 
-  const cleanup = () => {
-    fs.rmSync(tempDir, { recursive: true, force: true });
+  let updateId = 1;
+  const text = (from: number, t: string) =>
+    engine.handleUpdate({
+      update_id: updateId++,
+      message: { message_id: updateId, from: { id: from, first_name: 'Test' }, chat: { id: from, type: 'private' }, text: t },
+    });
+  const contact = (from: number, phone: string, userId = from) =>
+    engine.handleUpdate({
+      update_id: updateId++,
+      message: {
+        message_id: updateId,
+        from: { id: from },
+        chat: { id: from, type: 'private' },
+        contact: { phone_number: phone, user_id: userId, first_name: 'Рустам', last_name: 'Каримов' },
+      },
+    });
+  const callback = (from: number, data: string) =>
+    engine.handleUpdate({
+      update_id: updateId++,
+      callback_query: { id: `cb${updateId}`, from: { id: from }, data, message: { message_id: 1, chat: { id: from, type: 'private' } } },
+    } as TelegramUpdate);
+  const last = (chatId?: number) =>
+    [...events].reverse().find((e) => (chatId ? String(e.chatId) === String(chatId) : true));
+
+  return {
+    store,
+    engine,
+    auth,
+    orders,
+    orderDocs,
+    events,
+    text,
+    contact,
+    callback,
+    last,
+    cleanup: () => fs.rmSync(tempDir, { recursive: true, force: true }),
   };
-
-  return { store, engine, events, tempDir, cleanup };
 }
 
-test('isOwnerTelegramId allows only owner 979409624 and blocks everyone else', () => {
-  assert.equal(isOwnerTelegramId(979409624), true);
-  assert.equal(isOwnerTelegramId('979409624'), true);
-  assert.equal(isOwnerTelegramId(123456789), false);
-  assert.equal(isOwnerTelegramId('9794096240'), false);
+test('owner ids: env parsing and strict recognition', () => {
+  assert.deepEqual(parseOwnerIds('111, 222 abc'), ['111', '222']);
+  assert.deepEqual(parseOwnerIds(''), ['979409624']);
+  assert.equal(isOwnerTelegramId(OWNER), true);
+  assert.equal(isOwnerTelegramId(CLIENT), false);
   assert.equal(isOwnerTelegramId(undefined), false);
 });
 
-test('non-owner cannot access admin commands or forge admin callbacks', async () => {
-  const { store, engine, events, cleanup } = createTempCatalogHarness();
-  try {
-    const strangerId = 555777999;
-    const beforeCount = store.listProducts().length;
-
-    await engine.handleUpdate({
-      update_id: 1,
-      message: {
-        message_id: 10,
-        from: { id: strangerId, first_name: 'Hacker' },
-        chat: { id: strangerId, type: 'private' },
-        text: '/admin',
-      },
-    });
-    assert.ok(events.at(-1)?.text?.includes('только владельцу'));
-
-    // Forged delete callback
-    await engine.handleUpdate({
-      update_id: 2,
-      callback_query: {
-        id: 'cb_hack',
-        from: { id: strangerId, first_name: 'Hacker' },
-        message: {
-          message_id: 11,
-          chat: { id: strangerId, type: 'private' },
-        },
-        data: `a:d1:${INITIAL_PRODUCTS[0].id}`,
-      },
-    });
-    assert.ok(events.at(-1)?.text?.includes('Доступ запрещён'));
-    assert.equal(store.listProducts().length, beforeCount);
-  } finally {
-    cleanup();
-  }
+test('owner gets admin panel, client gets client menu', async () => {
+  const h = harness();
+  await h.text(OWNER, '/start');
+  assert.match(h.last(OWNER)!.text!, /Панель владельца/);
+  await h.text(CLIENT, '/start');
+  const clientMsgs = h.events.filter((e) => e.chatId === CLIENT).map((e) => e.text).join('\n');
+  assert.match(clientMsgs, /Написать владельцу|написать владельцу/);
+  assert.doesNotMatch(clientMsgs, /Панель владельца/);
+  h.cleanup();
 });
 
-test('owner full CRUD via Telegram bot: add with photo, adjust stock, edit price, delete', async () => {
-  const { store, engine, events, tempDir, cleanup } = createTempCatalogHarness();
-  const ownerId = Number(CLUB_CONTACT.ownerChatId); // 979409624
-  const emittedReasons: string[] = [];
-  const unsub = store.subscribe((ev) => emittedReasons.push(ev.reason));
-
-  try {
-    // 1. Owner starts bot
-    await engine.handleUpdate({
-      update_id: 1,
-      message: {
-        message_id: 1,
-        from: { id: ownerId, first_name: 'Azam' },
-        chat: { id: ownerId, type: 'private' },
-        text: '/start',
-      },
-    });
-    assert.ok(events.at(-1)?.text?.includes('Панель владельца UsmonovTeam'));
-
-    // 2. Start Add Wizard
-    await engine.handleUpdate({
-      update_id: 2,
-      message: {
-        message_id: 2,
-        from: { id: ownerId },
-        chat: { id: ownerId, type: 'private' },
-        text: '➕ Добавить товар',
-      },
-    });
-
-    // Pick Category 0 ('Accessories')
-    await engine.handleUpdate({
-      update_id: 3,
-      callback_query: {
-        id: 'c1',
-        from: { id: ownerId },
-        message: { message_id: 3, chat: { id: ownerId, type: 'private' } },
-        data: 'a:c:0',
-      },
-    });
-
-    // Name, Price, Stock, Sizes, Variants, Description
-    const wizardTexts = [
-      'Борцовки Nike Fury Pro',
-      '980',
-      '15',
-      '40, 41, 42, 43',
-      'Чёрный / Красный',
-      'Новые профессиональные борцовки для ковра и турниров.',
-    ];
-    let uid = 4;
-    for (const val of wizardTexts) {
-      await engine.handleUpdate({
-        update_id: uid++,
-        message: {
-          message_id: uid,
-          from: { id: ownerId },
-          chat: { id: ownerId, type: 'private' },
-          text: val,
-        },
-      });
-    }
-
-    // Send Photo directly in chat
-    await engine.handleUpdate({
-      update_id: uid++,
-      message: {
-        message_id: uid,
-        from: { id: ownerId },
-        chat: { id: ownerId, type: 'private' },
-        photo: [{ file_id: 'tg_photo_999', width: 800, height: 600 }],
-      },
-    });
-
-    const created = store.listProducts().find((p) => p.name === 'Борцовки Nike Fury Pro');
-    assert.ok(created, 'Product should be created in catalog');
-    assert.equal(created.price, 980);
-    assert.equal(created.stock, 15);
-    assert.ok(created.imageKey.startsWith('/uploads/products/'));
-    const uploadedDiskFile = path.join(tempDir, 'uploads', path.basename(created.imageKey));
-    assert.equal(fs.existsSync(uploadedDiskFile), true);
-
-    // 3. Adjust stock via +5 callback button
-    await engine.handleUpdate({
-      update_id: uid++,
-      callback_query: {
-        id: 'c2',
-        from: { id: ownerId },
-        message: { message_id: 20, chat: { id: ownerId, type: 'private' } },
-        data: `a:s:${created.id}:5`,
-      },
-    });
-    assert.equal(store.getProductById(created.id)?.stock, 20);
-
-    // 4. Exact stock edit via prompt
-    await engine.handleUpdate({
-      update_id: uid++,
-      callback_query: {
-        id: 'c3',
-        from: { id: ownerId },
-        message: { message_id: 20, chat: { id: ownerId, type: 'private' } },
-        data: `a:e:k:${created.id}`,
-      },
-    });
-    await engine.handleUpdate({
-      update_id: uid++,
-      message: {
-        message_id: uid,
-        from: { id: ownerId },
-        chat: { id: ownerId, type: 'private' },
-        text: '7',
-      },
-    });
-    assert.equal(store.getProductById(created.id)?.stock, 7);
-
-    // 5. Price edit
-    await engine.handleUpdate({
-      update_id: uid++,
-      callback_query: {
-        id: 'c4',
-        from: { id: ownerId },
-        message: { message_id: 20, chat: { id: ownerId, type: 'private' } },
-        data: `a:e:p:${created.id}`,
-      },
-    });
-    await engine.handleUpdate({
-      update_id: uid++,
-      message: {
-        message_id: uid,
-        from: { id: ownerId },
-        chat: { id: ownerId, type: 'private' },
-        text: '1050',
-      },
-    });
-    assert.equal(store.getProductById(created.id)?.price, 1050);
-
-    // 6. Verify all inline callback_data strings stay <= 64 bytes
-    for (const ev of events) {
-      if (ev.replyMarkup && 'inline_keyboard' in ev.replyMarkup) {
-        for (const row of ev.replyMarkup.inline_keyboard) {
-          for (const btn of row) {
-            if (btn.callback_data) {
-              assert.ok(
-                Buffer.byteLength(btn.callback_data, 'utf-8') <= 64,
-                `callback_data exceeds 64 bytes: ${btn.callback_data}`
-              );
-            }
-          }
-        }
-      }
-    }
-
-    // 7. Delete product with confirmation
-    await engine.handleUpdate({
-      update_id: uid++,
-      callback_query: {
-        id: 'c5',
-        from: { id: ownerId },
-        message: { message_id: 20, chat: { id: ownerId, type: 'private' } },
-        data: `a:d1:${created.id}`,
-      },
-    });
-    assert.equal(store.getProductById(created.id), null);
-    assert.ok(emittedReasons.includes('product:created'));
-    assert.ok(emittedReasons.includes('product:updated'));
-    assert.ok(emittedReasons.includes('product:deleted'));
-  } finally {
-    unsub();
-    cleanup();
-  }
+test('non-owner cannot trigger admin or order callbacks', async () => {
+  const h = harness();
+  const product = h.store.listProducts()[0];
+  await h.callback(CLIENT, `a:d1:${product.id}`);
+  assert.ok(h.store.getProductById(product.id), 'product must not be deleted');
+  assert.match(h.last()!.text!, /только владельцу/);
+  await h.callback(CLIENT, 'o:confirmed:anything');
+  assert.match(h.last()!.text!, /только владельцу/);
+  h.cleanup();
 });
 
-test('regular Telegram user provides name, phone (text or contact), and message forwarded to owner 979409624', async () => {
-  const { engine, events, cleanup } = createTempCatalogHarness();
-  const clientId = 880011223;
-  try {
-    await engine.handleUpdate({
-      update_id: 1,
-      message: {
-        message_id: 1,
-        from: { id: clientId, first_name: 'Rustam', username: 'rustam_tj' },
-        chat: { id: clientId, type: 'private' },
-        text: '/start',
-      },
-    });
-    assert.ok(events.at(-1)?.text?.includes('введите ваше настоящее имя'));
-
-    // Prank name rejected
-    await engine.handleUpdate({
-      update_id: 2,
-      message: {
-        message_id: 2,
-        from: { id: clientId, first_name: 'Rustam' },
-        chat: { id: clientId, type: 'private' },
-        text: 'прикол',
-      },
-    });
-    assert.ok(events.at(-1)?.text?.includes('⚠️'));
-
-    // Real name accepted
-    await engine.handleUpdate({
-      update_id: 3,
-      message: {
-        message_id: 3,
-        from: { id: clientId, first_name: 'Rustam' },
-        chat: { id: clientId, type: 'private' },
-        text: 'Рустам Каримов',
-      },
-    });
-    assert.ok(events.at(-1)?.text?.includes('Шаг 2/3'));
-
-    // Share Telegram Contact
-    await engine.handleUpdate({
-      update_id: 4,
-      message: {
-        message_id: 4,
-        from: { id: clientId, first_name: 'Rustam' },
-        chat: { id: clientId, type: 'private' },
-        contact: {
-          phone_number: '992927774567',
-          first_name: 'Рустам',
-          user_id: clientId,
-        },
-      },
-    });
-    assert.ok(events.at(-1)?.text?.includes('+992 92 777-45-67'));
-    assert.ok(events.at(-1)?.text?.includes('Шаг 3/3'));
-
-    // Send final message
-    await engine.handleUpdate({
-      update_id: 5,
-      message: {
-        message_id: 5,
-        from: { id: clientId, first_name: 'Rustam', username: 'rustam_tj' },
-        chat: { id: clientId, type: 'private' },
-        text: 'Здравствуйте! Во сколько начинается 2 смена по борьбе?',
-      },
-    });
-
-    const ownerForwarded = events.find(
-      (e) => String(e.chatId) === CLUB_CONTACT.ownerChatId
-    );
-    assert.ok(ownerForwarded, 'Owner must receive client message');
-    assert.ok(ownerForwarded.text?.includes('Рустам Каримов'));
-    assert.ok(ownerForwarded.text?.includes('+992 92 777-45-67'));
-    assert.ok(ownerForwarded.text?.includes('2 смена по борьбе'));
-
-    const clientReceipt = events.at(-1);
-    assert.equal(clientReceipt?.chatId, clientId);
-    assert.ok(clientReceipt?.text?.includes('отправлено напрямую владельцу'));
-  } finally {
-    cleanup();
-  }
+test('owner adds a product through the wizard with photo', async () => {
+  const h = harness();
+  const before = h.store.listProducts().length;
+  await h.text(OWNER, '➕ Добавить товар');
+  await h.callback(OWNER, 'a:c:0');
+  await h.text(OWNER, 'Борцовки Тестовые Red');
+  await h.text(OWNER, '990');
+  await h.text(OWNER, '7');
+  await h.text(OWNER, '40, 41, 42');
+  await h.callback(OWNER, 'a:skip:var');
+  await h.callback(OWNER, 'a:skip:desc');
+  await h.engine.handleUpdate({
+    update_id: 999,
+    message: { message_id: 5, from: { id: OWNER }, chat: { id: OWNER, type: 'private' }, photo: [{ file_id: 'abc' }] },
+  });
+  const all = h.store.listProducts();
+  assert.equal(all.length, before + 1);
+  const created = all.find((p) => p.name === 'Борцовки Тестовые Red')!;
+  assert.equal(created.price, 990);
+  assert.equal(created.stock, 7);
+  assert.match(created.imageKey, /\/uploads\/products\/tg_/);
+  h.cleanup();
 });
 
-test('validateClientTelegramPhone, resolveSafeChildPath, and checkout stock decrement enforce bounds', () => {
-  assert.equal(validateClientTelegramPhone('927774567', false).formatted, '+992 92 777-45-67');
-  assert.equal(validateClientTelegramPhone('+79991234568', true).valid, true);
-  assert.equal(validateClientTelegramPhone('920000000', false).valid, false);
+test('owner edits price, stock and deletes product', async () => {
+  const h = harness();
+  const p = h.store.listProducts()[0];
+  await h.callback(OWNER, `a:e:p:${p.id}`);
+  await h.text(OWNER, '1234');
+  assert.equal(h.store.getProductById(p.id)!.price, 1234);
+  await h.callback(OWNER, `a:s:${p.id}:5`);
+  assert.equal(h.store.getProductById(p.id)!.stock, 10);
+  await h.callback(OWNER, `a:d1:${p.id}`);
+  assert.equal(h.store.getProductById(p.id), null);
+  h.cleanup();
+});
 
-  const safeBase = path.join(os.tmpdir(), 'safe-uploads');
-  assert.throws(() => resolveSafeChildPath(safeBase, '..'), Error);
-  const resolved = resolveSafeChildPath(safeBase, '../../hack.jpg');
-  assert.ok(resolved.startsWith(path.resolve(safeBase) + path.sep));
+test('client message to owner requires own Telegram contact (anti-prank)', async () => {
+  const h = harness();
+  await h.text(CLIENT, '✉️ Написать владельцу');
+  await h.text(CLIENT, 'рустам каримов');
+  await h.text(CLIENT, '+992 92 777 45 67'); // typed phone is NOT accepted
+  assert.match(h.last(CLIENT)!.text!, /только кнопкой/);
+  await h.contact(CLIENT, '992927774567', 123); // someone else's contact
+  assert.match(h.last(CLIENT)!.text!, /СВОЙ номер/);
+  await h.contact(CLIENT, '992927774567');
+  await h.text(CLIENT, 'Здравствуйте, хочу записать сына на борьбу');
+  const ownerMsg = h.last(OWNER)!;
+  assert.match(ownerMsg.text!, /Рустам Каримов/);
+  assert.match(ownerMsg.text!, /\+992 92 777-45-67/);
+  // owner replies
+  await h.callback(OWNER, `r:${CLIENT}:Рустам`);
+  await h.text(OWNER, 'Приходите в понедельник к 16:00');
+  assert.match(h.last(CLIENT)!.text!, /понедельник/);
+  h.cleanup();
+});
 
-  const { store, cleanup } = createTempCatalogHarness();
-  try {
-    const first = store.listProducts()[0];
-    const startStock = first.stock;
-    store.decrementStockForOrder([{ productId: first.id, quantity: 3 }]);
-    assert.equal(store.getProductById(first.id)?.stock, Math.max(0, startStock - 3));
-  } finally {
-    cleanup();
-  }
+test('website sign-in through Telegram contact issues a verified session', async () => {
+  const h = harness();
+  const start = h.auth.startTelegramLogin('Рустам Каримов');
+  assert.ok(start.ok);
+  const token = (start as { token: string }).token;
+  await h.text(CLIENT, `/start login_${token}`);
+  assert.equal(h.auth.getTelegramLogin(token)!.status, 'pending');
+  await h.contact(CLIENT, '992927774567');
+  const login = h.auth.consumeTelegramLogin(token)!;
+  assert.equal(login.status, 'verified');
+  const session = h.auth.verifySession(login.session)!;
+  assert.equal(session.phone, '+992 92 777-45-67');
+  assert.equal(session.tg, CLIENT);
+  assert.equal(h.auth.verifySession(login.session + 'x'), null, 'tampered token rejected');
+  h.cleanup();
+});
+
+test('orders: server prices, stock reservation, owner notification, fake blocking', async () => {
+  const h = harness();
+  const p = h.store.listProducts()[0];
+  const size = p.sizes.split(',')[0].trim();
+  const session = h.auth.verifySession(
+    h.auth.issueSession({ sub: '992927774567', phone: '+992 92 777-45-67', name: 'Рустам Каримов', via: 'telegram', tg: CLIENT })
+  )!;
+
+  const missingAddress = await h.orders.placeOrder(session, { customerName: 'Рустам Каримов', address: '', items: [] }, '1.1.1.1');
+  assert.equal(missingAddress.ok, false);
+
+  const honeypot = await h.orders.placeOrder(
+    session,
+    { customerName: 'Рустам Каримов', address: 'Худжанд, ул. Ленина 42', items: [{ productId: p.id, quantity: 1, size }], website: 'spam' },
+    '1.1.1.1'
+  );
+  assert.equal(honeypot.ok, false);
+
+  const res = await h.orders.placeOrder(
+    session,
+    { customerName: 'Рустам Каримов', address: 'Худжанд, ул. Ленина 42', items: [{ productId: p.id, quantity: 2, size, price: 1 }] },
+    '1.1.1.1'
+  );
+  assert.ok(res.ok);
+  const order = (res as { order: StoredOrder; id: string }).order;
+  const id = (res as { id: string }).id;
+  assert.equal(order.subtotal, p.price * 2, 'client-sent price is ignored');
+  assert.equal(h.store.getProductById(p.id)!.stock, 3);
+  assert.match(h.last(OWNER)!.text!, /Худжанд, ул. Ленина 42/);
+
+  // immediate second order is rate-limited
+  const again = await h.orders.placeOrder(
+    session,
+    { customerName: 'Рустам Каримов', address: 'Худжанд, ул. Ленина 42', items: [{ productId: p.id, quantity: 1, size }] },
+    '1.1.1.1'
+  );
+  assert.equal(again.ok, false);
+
+  // owner marks it as fake -> cancelled, stock returned, phone blocked, client notified
+  await h.callback(OWNER, `o:block:${id}`);
+  assert.equal((await h.orders.getOrder(id))!.status, 'cancelled');
+  assert.equal(h.store.getProductById(p.id)!.stock, 5);
+  assert.equal(await h.auth.isBlocked('992927774567'), true);
+  assert.match(h.events.filter((e) => e.chatId === CLIENT).map((e) => e.text).join('\n'), /отменён/);
+  h.cleanup();
+});
+
+test('validateClientTelegramPhone and safe paths', () => {
+  assert.equal(validateClientTelegramPhone('992927774567', true).formatted, '+992 92 777-45-67');
+  assert.equal(validateClientTelegramPhone('79165551234', true).formatted, '+79165551234');
+  assert.equal(validateClientTelegramPhone('12', true).valid, false);
+  assert.throws(() => resolveSafeChildPath('/tmp/x', '..'));
+  assert.match(resolveSafeChildPath('/tmp/x', '../../etc/passwd'), /^\/tmp\/x\/passwd$/);
+});
+
+test('simple phone sign-in: accepts real-looking data, rejects fakes and blocked numbers', async () => {
+  const h = harness();
+  const ok = await h.auth.simplePhoneLogin('рустам каримов', '+992 92 777 45 67');
+  assert.ok(ok.ok);
+  const s = h.auth.verifySession((ok as { session: string }).session)!;
+  assert.equal(s.via, 'phone');
+  assert.equal(s.phone, '+992 92 777-45-67');
+  assert.equal((await h.auth.simplePhoneLogin('тест', '+992 92 777 45 67')).ok, false);
+  assert.equal((await h.auth.simplePhoneLogin('Рустам Каримов', '+992 92 000 00 00')).ok, false);
+  await h.auth.block({ phoneDigits: '992927774567' }, 'fake');
+  assert.equal((await h.auth.simplePhoneLogin('Рустам Каримов', '927774567')).ok, false);
+  h.cleanup();
 });

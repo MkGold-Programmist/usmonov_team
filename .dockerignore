@@ -1,0 +1,11 @@
+node_modules
+dist
+android
+ios
+release
+.git
+.env*
+data/orders.json
+data/blocklist.json
+data/.session_secret
+uploads

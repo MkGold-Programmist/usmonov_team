@@ -55,7 +55,7 @@ service cloud.firestore {
         data.stock is number && data.stock >= 0 && data.stock <= 100000 &&
         data.variants is string && data.variants.size() >= 1 && data.variants.size() <= 120 &&
         data.sizes is string && data.sizes.size() >= 1 && data.sizes.size() <= 80 &&
-        data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 200 &&
+        data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 500 &&
         data.description is string && data.description.size() >= 2 && data.description.size() <= 600 &&
         data.featured is bool &&
         data.updatedBy is string && isValidId(data.updatedBy) &&

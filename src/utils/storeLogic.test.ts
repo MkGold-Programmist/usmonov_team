@@ -11,12 +11,9 @@ import {
   CLUB_CONTACT,
   validateHumanName,
   validateTajikPhone,
-  generatePhoneOtpCode,
-  createHumanChallenge,
-  verifyHumanChallenge,
-  buildTelegramOrderMessage,
-  buildTelegramDirectMessage,
   ensureWritableFetch,
+  validatePhone,
+  validateAddress,
   type GearProduct,
   type CartItem,
 } from './storeLogic';
@@ -128,7 +125,7 @@ test('filterAndSortProducts filters by category and search query and sorts by So
   assert.equal(sortedByPriceAsc[2].price, 490);
 });
 
-test('calculateCartTotals computes subtotal in Somoni, USMONOV10 promo, and free shipping >= 500 с.', () => {
+test('calculateCartTotals computes subtotal in Somoni and free shipping >= 500 с. (no promo codes)', () => {
   const items: CartItem[] = [
     {
       product: sampleProducts[0], // 420 с.
@@ -145,17 +142,19 @@ test('calculateCartTotals computes subtotal in Somoni, USMONOV10 promo, and free
   ];
 
   // Subtotal = 760 с. -> free shipping (>= 500 с.)
-  const regular = calculateCartTotals(items, '');
+  const regular = calculateCartTotals(items);
   assert.equal(regular.itemCount, 2);
   assert.equal(regular.subtotal, 760);
   assert.equal(regular.shippingFee, 0);
   assert.equal(regular.total, 760);
 
-  // With USMONOV10 promo -> 10% off (76 с. discount) -> 684 с. total
-  const discounted = calculateCartTotals(items, 'usmonov10');
-  assert.equal(discounted.discountAmount, 76);
-  assert.equal(discounted.total, 684);
-  assert.equal(formatCurrency(discounted.total), '684 с.');
+  assert.equal(formatCurrency(regular.total), '760 с.');
+  assert.equal('discountAmount' in regular, false);
+
+  // Small order -> 25 с. shipping
+  const small = calculateCartTotals([{ ...items[1] }]);
+  assert.equal(small.shippingFee, 25);
+  assert.equal(small.total, 365);
   assert.equal(
     summarizeCartItems(items),
     '1x Шлем для спарринга UsmonovTeam Pro (L), 1x Щитки для кикбоксинга Gold Series (M)'
@@ -183,22 +182,6 @@ test('validateHumanName and validateTajikPhone block pranksters and accept real 
   assert.equal(realPhone.valid, true);
   assert.equal(realPhone.formatted, '+992 92 777-45-67');
 
-  const otp = generatePhoneOtpCode(realPhone.digits!);
-  assert.equal(otp.length, 4);
-
-  const tgMsg = buildTelegramOrderMessage({
-    orderId: 'ord_99123',
-    customerName: realName.normalized!,
-    verifiedPhone: realPhone.formatted!,
-    shippingAddress: 'г. Худжанд, ул. Ленина 42',
-    itemsSummary: '1x Борцовки замшевые UsmonovTeam MatFlex Khujand (42)',
-    totalAmount: 460,
-    promoCode: 'USMONOV10',
-  });
-  assert.ok(tgMsg.botText.includes('UsmonovTeam'));
-  assert.ok(tgMsg.botText.includes('+992 92 777-45-67'));
-  assert.ok(tgMsg.botReplyText.includes('@UsmonovTeamBot'));
-  assert.ok(tgMsg.telegramDeepLink.includes('UsmonovTeamBot'));
 });
 
 test('formatCoursePrice returns Договорная / Мувофиқашуда / By Agreement for 0 price', () => {
@@ -242,23 +225,18 @@ test('CLUB_CONTACT matches club owner Аъзам Усмонов and phone 92-883
   assert.equal(CLUB_CONTACT.botUsername, '@UsmonovTeamBot');
 });
 
-test('createHumanChallenge, verifyHumanChallenge, and buildTelegramDirectMessage work for real human messages to owner', () => {
-  const challenge = createHumanChallenge(54321);
-  assert.equal(verifyHumanChallenge(challenge.a, challenge.b, String(challenge.a + challenge.b)), true);
-  assert.equal(verifyHumanChallenge(challenge.a, challenge.b, '999'), false);
-  assert.equal(verifyHumanChallenge(challenge.a, challenge.b, ''), false);
 
-  const directMsg = buildTelegramDirectMessage({
-    messageId: 'msg_101',
-    senderName: 'Далер Рахимов',
-    verifiedPhone: '+992 92 777-45-67',
-    topic: 'Запись на вольную борьбу',
-    messageBody: 'Хочу записаться в зал, когда можно подойти?',
-  });
+test('validatePhone accepts TJ and international numbers, rejects fakes', () => {
+  assert.equal(validatePhone('927774567').formatted, '+992 92 777-45-67');
+  assert.equal(validatePhone('927774567').digits, '992927774567');
+  assert.equal(validatePhone('+7 916 555 12 34').formatted, '+79165551234');
+  assert.equal(validatePhone('+7 916 000 00 00').valid, false);
+  assert.equal(validatePhone('12345').valid, false);
+});
 
-  assert.ok(directMsg.botText.includes('Аъзам Усмонов'));
-  assert.ok(directMsg.botText.includes('+992 92 777-45-67'));
-  assert.ok(directMsg.botText.includes('Хочу записаться в зал'));
-  assert.ok(directMsg.botReplyText.includes('Аъзам Усмонов'));
-  assert.ok(directMsg.telegramDeepLink.includes('UsmonovTeamBot'));
+test('validateAddress requires a realistic address', () => {
+  assert.equal(validateAddress('').valid, false);
+  assert.equal(validateAddress('ааааааааа').valid, false);
+  assert.equal(validateAddress('12345678').valid, false);
+  assert.equal(validateAddress('  г. Худжанд,  ул. Ленина 42 ').normalized, 'г. Худжанд, ул. Ленина 42');
 });

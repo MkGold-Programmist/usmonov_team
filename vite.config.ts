@@ -11,14 +11,14 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['favicon.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
           name: 'UsmonovTeam — Вольная Борьба & Экипировка',
           short_name: 'UsmonovTeam',
-          description: '1-й зал вольной борьбы UsmonovTeam в Худжанде (тренер Аъзам Усмонов) и каталог оригинальной борцовской экипировки.',
-          theme_color: '#FAF6F0',
-          background_color: '#FAF6F0',
+          description: 'Зал вольной борьбы UsmonovTeam в Худжанде и магазин борцовской экипировки.',
+          theme_color: '#0D0D0F',
+          background_color: '#F3F3F5',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -45,8 +45,19 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}', '*.png'],
+          navigateFallbackDenylist: [/^\/api/, /^\/uploads/],
           runtimeCaching: [
+            {
+              urlPattern: ({ url }) =>
+                /\.(?:jpg|jpeg|png|webp)$/i.test(url.pathname) || url.hostname === 'firebasestorage.googleapis.com',
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'images-cache',
+                expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -78,14 +89,14 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {
