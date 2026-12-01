@@ -36,7 +36,7 @@ function Catalog({ products, lang, t, onSelectProduct, onQuickAdd }: GearsViewPr
 
   return (
     <div className="pb-10">
-      <h1 className="text-[28px] sm:text-4xl font-semibold">{t.shopTitle}</h1>
+      <h1 className="text-[26px] sm:text-4xl font-semibold">{t.shopTitle}</h1>
 
       <div className="mt-5 flex flex-col sm:flex-row gap-2.5">
         <label className="relative flex-1">
@@ -162,15 +162,15 @@ function ProductDetail({
       </div>
 
       <div className="mt-5 grid md:grid-cols-2 gap-6 md:gap-10 items-start">
-        <div className="aspect-square rounded-[28px] overflow-hidden md:sticky md:top-24">
+        <div className="aspect-square rounded-[24px] sm:rounded-[28px] overflow-hidden md:sticky md:top-24">
           <ProductVisual imageKey={product.imageKey} alt={product.name} eager />
         </div>
 
         <div>
           <p className="text-sm text-muted">{labels[product.category] || product.category}</p>
-          <h1 className="mt-1 text-2xl sm:text-3xl font-semibold leading-tight">{product.name}</h1>
+          <h1 className="mt-1 text-[22px] sm:text-3xl font-semibold leading-tight">{product.name}</h1>
           <div className="mt-3 flex items-baseline gap-3">
-            <span className="font-display text-3xl font-semibold tabular">{formatCurrency(product.price)}</span>
+            <span className="font-display text-[26px] sm:text-3xl font-semibold tabular">{formatCurrency(product.price)}</span>
             <span className="text-sm">
               <StockNote product={product} t={t} />
             </span>
@@ -198,14 +198,14 @@ function ProductDetail({
           )}
 
           {/* Add to cart: sticky bar on phones, inline on larger screens */}
-          <div className="fixed md:static inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 md:z-auto bg-paper/95 md:bg-transparent backdrop-blur md:backdrop-blur-none px-4 md:px-0 py-3 md:py-0 md:mt-8 border-t border-line md:border-0">
-            <div className="flex gap-3 max-w-[1200px] mx-auto">
+          <div className="fixed md:static inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-30 md:z-auto bg-paper/95 md:bg-transparent backdrop-blur md:backdrop-blur-none px-4 md:px-0 py-3 md:py-0 md:mt-8 border-t border-line md:border-0">
+            <div className="flex gap-2 sm:gap-3 max-w-[1200px] mx-auto">
               <div className="flex items-center rounded-full bg-surface shadow-[inset_0_0_0_1px_var(--color-line)]">
                 <button
                   type="button"
                   aria-label="−1"
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
-                  className="w-11 h-12 flex items-center justify-center"
+                  className="w-10 sm:w-11 h-12 flex items-center justify-center"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
@@ -217,14 +217,14 @@ function ProductDetail({
                   aria-label="+1"
                   disabled={qty >= product.stock}
                   onClick={() => setQty((q) => Math.min(product.stock, q + 1))}
-                  className="w-11 h-12 flex items-center justify-center disabled:opacity-30"
+                  className="w-10 sm:w-11 h-12 flex items-center justify-center disabled:opacity-30"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
               </div>
-              <button type="button" disabled={soldOut} onClick={add} className="btn btn-red flex-1">
+              <button type="button" disabled={soldOut} onClick={add} className="btn btn-red flex-1 min-w-0 !px-4">
                 {added ? <Check className="w-4 h-4" /> : null}
-                {soldOut ? t.outOfStock : added ? t.added : `${t.addToCart} · ${formatCurrency(product.price * qty)}`}
+                <span className="truncate">{soldOut ? t.outOfStock : added ? t.added : `${t.addToCart} · ${formatCurrency(product.price * qty)}`}</span>
               </button>
             </div>
           </div>

@@ -99,6 +99,10 @@ const ru = {
   loggedInAs: 'Вы вошли как',
   verified: 'Ваш номер',
 
+  profileGuestTitle: 'Войдите, чтобы заказывать',
+  profileBenefit1: 'История и статусы заказов',
+  profileBenefit2: 'Имя и номер подставятся сами',
+  profileBenefit3: 'Быстрая связь с владельцем',
   profileTitle: 'Профиль',
   myOrders: 'Мои заказы',
   noOrders: 'Заказов пока нет.',
@@ -222,6 +226,10 @@ const tj: TranslationStrings = {
   loggedInAs: 'Шумо ворид шудед ҳамчун',
   verified: 'Рақами шумо',
 
+  profileGuestTitle: 'Барои фармоиш ворид шавед',
+  profileBenefit1: 'Таърих ва ҳолати фармоишҳо',
+  profileBenefit2: 'Ном ва рақам худкор пур мешаванд',
+  profileBenefit3: 'Тамоси зуд бо соҳиб',
   profileTitle: 'Профил',
   myOrders: 'Фармоишҳои ман',
   noOrders: 'Ҳоло фармоиш нест.',
@@ -343,6 +351,10 @@ const en: TranslationStrings = {
   loggedInAs: 'Signed in as',
   verified: 'Your phone',
 
+  profileGuestTitle: 'Sign in to order',
+  profileBenefit1: 'Order history and status',
+  profileBenefit2: 'Name and phone filled in for you',
+  profileBenefit3: 'Quick contact with the owner',
   profileTitle: 'Profile',
   myOrders: 'My orders',
   noOrders: 'No orders yet.',
