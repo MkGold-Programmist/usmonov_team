@@ -1,9 +1,8 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { cert, getApps, initializeApp, applicationDefault, type App } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { getAuth, type Auth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
+import webConfigJson from '../../firebase-applet-config.json' with { type: 'json' };
 
 export interface FirebaseAdminContext {
   app: App;
@@ -11,6 +10,8 @@ export interface FirebaseAdminContext {
   auth: Auth;
   bucketName: string;
   projectId: string;
+  /** Stable secret material shared by all instances (used to derive the session key). */
+  secretMaterial: string;
 }
 
 interface WebConfig {
@@ -20,8 +21,7 @@ interface WebConfig {
 }
 
 function readWebConfig(): WebConfig {
-  const file = path.join(process.cwd(), 'firebase-applet-config.json');
-  return JSON.parse(fs.readFileSync(file, 'utf-8')) as WebConfig;
+  return webConfigJson as WebConfig;
 }
 
 /**
@@ -73,7 +73,14 @@ export function getFirebaseAdmin(): FirebaseAdminContext | null {
     const databaseId = process.env.FIRESTORE_DATABASE_ID || webConfig.firestoreDatabaseId;
     const db = databaseId && databaseId !== '(default)' ? getFirestore(app, databaseId) : getFirestore(app);
     db.settings({ ignoreUndefinedProperties: true });
-    cached = { app, db, auth: getAuth(app), bucketName, projectId };
+    cached = {
+      app,
+      db,
+      auth: getAuth(app),
+      bucketName,
+      projectId,
+      secretMaterial: serviceAccount?.private_key || `${projectId}:${process.env.GOOGLE_APPLICATION_CREDENTIALS}`,
+    };
   } catch (err) {
     console.error('Не удалось инициализировать firebase-admin:', err instanceof Error ? err.message : err);
     cached = null;

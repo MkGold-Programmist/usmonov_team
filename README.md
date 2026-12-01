@@ -49,24 +49,50 @@
 
 ## 2. Запуск
 
+### Вариант A — Vercel (рекомендуется, без «засыпания»)
+
+На Vercel сайт раздаётся с CDN, а API и бот работают как serverless-функция `api/index.ts`. Telegram сам присылает сообщения на `/api/telegram/webhook`. Всё состояние — шаги бота, вход, анти-спам — хранится в Firestore, фото товаров берутся прямо из Telegram.
+
+1. Получите ключ Firebase: Project settings → Service accounts → *Generate new private key*.
+2. [vercel.com](https://vercel.com) → **Add New → Project** → импортируйте репозиторий `usmonov_team`. Настройки сборки подставятся из `vercel.json`.
+3. **Environment Variables:**
+
+   | Имя | Значение |
+   |---|---|
+   | `TELEGRAM_BOT_TOKEN` | токен бота |
+   | `OWNER_TELEGRAM_IDS` | `979409624` |
+   | `FIREBASE_SERVICE_ACCOUNT` | всё содержимое JSON-ключа |
+   | `APP_URL` | только если подключили свой домен, например `https://usmonovteam.tj` |
+
+4. **Deploy.** Затем один раз откройте сайт — webhook бота настроится сам. Проверка: `https://ваш-сайт/api/health` (`"bot": true`, `"firebase": true`, пустой `warnings`). Принудительно перенастроить бота: `https://ваш-сайт/api/telegram/setup`.
+5. Напишите боту `/start` — откроется панель владельца.
+
+Не запускайте одновременно Vercel и Render с одним токеном: Telegram отдаёт сообщения только одному из них.
+
+Бесплатный тариф Vercel (Hobby) по правилам Vercel предназначен для некоммерческих проектов; для магазина официально нужен Pro.
+
+### Вариант B — обычный сервер (Render, Railway, VPS, Docker)
+
 ```bash
 npm install
 ```
 
 ```bash
-npm run dev
-```
-
-Продакшен (нужен HTTPS-адрес в `APP_URL`). На хостинге с прокси может понадобиться `NODE_USE_ENV_PROXY=1`:
-
-```bash
 npm run build && npm start
 ```
 
-Или Docker (Render, Railway, Fly.io, VPS):
+Или Docker:
 
 ```bash
 docker build -t usmonovteam . && docker run -p 3000:3000 --env-file .env usmonovteam
+```
+
+Здесь бот сам забирает сообщения из Telegram (polling), публичный адрес для этого не нужен. Если всё же нужен webhook — `TELEGRAM_MODE=webhook`.
+
+### Локально
+
+```bash
+npm run dev
 ```
 
 Тесты: `npm test` · проверка типов: `npm run lint`.
@@ -120,7 +146,10 @@ Workflow `.github/workflows/mobile-build.yml` собирает AAB/APK (Linux) �
 ## Структура
 
 ```
-server.ts                       API, раздача сайта, запуск бота
+api/index.ts                    вход для Vercel (serverless)
+server.ts                       обычный сервер: сайт + API + бот (polling)
+src/server/app.ts               все маршруты API, общие для обоих режимов
+src/server/telegramApi.ts       Telegram API, webhook, настройка бота
 src/server/telegramBotEngine.ts бот: владелец / клиенты / заказы
 src/server/catalogStore.ts      каталог: Firestore или файл (локально)
 src/server/orderService.ts      заказы и анти-фрод

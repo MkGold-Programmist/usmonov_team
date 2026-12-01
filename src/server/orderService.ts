@@ -5,11 +5,11 @@ import {
   validateAddress,
   validateHumanName,
   type CartItem,
-} from '../utils/storeLogic';
-import type { CatalogStore } from './catalogStore';
-import type { AuthService, CustomerSession } from './authService';
-import { RateLimiter } from './authService';
-import type { DocStore } from './docStore';
+} from '../utils/storeLogic.js';
+import type { CatalogStore } from './catalogStore.js';
+import type { AuthService, CustomerSession } from './authService.js';
+import { memoryLimiterFactory, type LimiterFactory, type RateLimit } from './rateLimiter.js';
+import type { DocStore } from './docStore.js';
 
 export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'completed' | 'cancelled';
 
@@ -95,22 +95,28 @@ export function formatOrderForOwner(id: string, o: StoredOrder): string {
 }
 
 export class OrderService {
-  private readonly perPhoneBurst = new RateLimiter(1, 60_000);
-  private readonly perPhoneDaily = new RateLimiter(6, 24 * 60 * 60_000);
-  private readonly perIpHourly = new RateLimiter(10, 60 * 60_000);
+  private readonly perPhoneBurst: RateLimit;
+  private readonly perPhoneDaily: RateLimit;
+  private readonly perIpHourly: RateLimit;
   private notifier: OrderNotifier | null = null;
 
   constructor(
     private readonly catalog: CatalogStore,
     private readonly orders: DocStore<StoredOrder>,
-    private readonly auth: AuthService
-  ) {}
+    private readonly auth: AuthService,
+    limiter: LimiterFactory = memoryLimiterFactory
+  ) {
+    this.perPhoneBurst = limiter('order_burst', 1, 60_000);
+    this.perPhoneDaily = limiter('order_daily', 6, 24 * 60 * 60_000);
+    this.perIpHourly = limiter('order_ip', 10, 60 * 60_000);
+  }
 
   setNotifier(notifier: OrderNotifier | null): void {
     this.notifier = notifier;
   }
 
   async placeOrder(session: CustomerSession, input: PlaceOrderInput, ip: string): Promise<PlaceOrderResult> {
+    await this.catalog.refresh(0);
     if (input.website) {
       // Honeypot triggered — pretend success-like failure without details
       return { ok: false, status: 400, error: 'Не удалось оформить заказ.' };
@@ -160,10 +166,10 @@ export class OrderService {
 
     // Abuse limits
     const ipHash = crypto.createHash('sha256').update(ip || 'unknown').digest('hex').slice(0, 16);
-    if (!this.perIpHourly.hit(ipHash)) {
+    if (!(await this.perIpHourly.hit(ipHash))) {
       return { ok: false, status: 429, error: 'Слишком много заказов с этого устройства. Попробуйте позже.' };
     }
-    if (!this.perPhoneBurst.hit(session.sub)) {
+    if (!(await this.perPhoneBurst.hit(session.sub))) {
       return { ok: false, status: 429, error: 'Подождите минуту перед следующим заказом.' };
     }
     const existing = await this.orders.where('customerSub', session.sub);
@@ -175,7 +181,7 @@ export class OrderService {
         error: 'У вас уже есть несколько неподтверждённых заказов. Дождитесь звонка владельца.',
       };
     }
-    if (!this.perPhoneDaily.hit(session.sub)) {
+    if (!(await this.perPhoneDaily.hit(session.sub))) {
       return { ok: false, status: 429, error: 'Достигнут дневной лимит заказов для этого номера.' };
     }
 

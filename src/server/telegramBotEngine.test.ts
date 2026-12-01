@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FileCatalogStore, resolveSafeChildPath } from './catalogStore';
+import { FileCatalogStore, resolveSafeChildPath } from './catalogStore.js';
 import {
   TelegramBotEngine,
   isOwnerTelegramId,
@@ -11,12 +11,12 @@ import {
   validateClientTelegramPhone,
   type TelegramReplyMarkup,
   type TelegramUpdate,
-} from './telegramBotEngine';
-import { AuthService } from './authService';
-import { MemoryDocStore } from './docStore';
-import { OrderService, type StoredOrder } from './orderService';
-import { INITIAL_PRODUCTS } from '../data/seedData';
-import type { BlockRecord } from './authService';
+} from './telegramBotEngine.js';
+import { AuthService, type LoginRequest } from './authService.js';
+import { MemoryDocStore } from './docStore.js';
+import { OrderService, type StoredOrder } from './orderService.js';
+import { INITIAL_PRODUCTS } from '../data/seedData.js';
+import type { BlockRecord } from './authService.js';
 
 const OWNER = 979409624;
 const CLIENT = 555000111;
@@ -37,7 +37,7 @@ function harness() {
   });
   const blocklist = new MemoryDocStore<BlockRecord>();
   const orderDocs = new MemoryDocStore<StoredOrder>();
-  const auth = new AuthService(blocklist, { secret: 'x'.repeat(40) });
+  const auth = new AuthService(blocklist, new MemoryDocStore<LoginRequest>(), { secret: 'x'.repeat(40) });
   const orders = new OrderService(store, orderDocs, auth);
   const events: SentEvent[] = [];
   const engine = new TelegramBotEngine({
@@ -189,13 +189,13 @@ test('client message to owner requires own Telegram contact (anti-prank)', async
 
 test('website sign-in through Telegram contact issues a verified session', async () => {
   const h = harness();
-  const start = h.auth.startTelegramLogin('Рустам Каримов');
+  const start = await h.auth.startTelegramLogin('Рустам Каримов');
   assert.ok(start.ok);
   const token = (start as { token: string }).token;
   await h.text(CLIENT, `/start login_${token}`);
-  assert.equal(h.auth.getTelegramLogin(token)!.status, 'pending');
+  assert.equal((await h.auth.getTelegramLogin(token))!.status, 'pending');
   await h.contact(CLIENT, '992927774567');
-  const login = h.auth.consumeTelegramLogin(token)!;
+  const login = (await h.auth.consumeTelegramLogin(token))!;
   assert.equal(login.status, 'verified');
   const session = h.auth.verifySession(login.session)!;
   assert.equal(session.phone, '+992 92 777-45-67');
@@ -271,4 +271,51 @@ test('simple phone sign-in: accepts real-looking data, rejects fakes and blocked
   await h.auth.block({ phoneDigits: '992927774567' }, 'fake');
   assert.equal((await h.auth.simplePhoneLogin('Рустам Каримов', '927774567')).ok, false);
   h.cleanup();
+});
+
+test('serverless: every update handled by a fresh bot instance keeps dialog state (Vercel cold starts)', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'usmonov-cold-'));
+  const store = new FileCatalogStore({
+    dataFilePath: path.join(tempDir, 'catalog.json'),
+    uploadsDir: path.join(tempDir, 'uploads'),
+    initialProducts: INITIAL_PRODUCTS.slice(0, 2),
+  });
+  const sharedSessions = new MemoryDocStore<{ data: never; updatedAt: number }>();
+  const sent: Array<{ chatId: number | string; text: string }> = [];
+  const freshEngine = () =>
+    new TelegramBotEngine({
+      store,
+      ownerIds: [String(OWNER)],
+      appUrl: 'https://usmonov.example',
+      sessions: sharedSessions as never,
+      photoMode: 'telegram',
+      transport: { sendMessage: async (chatId, text) => void sent.push({ chatId, text }) },
+    });
+  let id = 1;
+  const msg = (text: string) =>
+    freshEngine().handleUpdate({ update_id: id++, message: { message_id: id, from: { id: OWNER }, chat: { id: OWNER, type: 'private' }, text } });
+  const cb = (data: string) =>
+    freshEngine().handleUpdate({
+      update_id: id++,
+      callback_query: { id: `c${id}`, from: { id: OWNER }, data, message: { message_id: 1, chat: { id: OWNER, type: 'private' } } },
+    });
+
+  await msg('➕ Добавить товар');
+  await cb('a:c:1');
+  await msg('Трико Новое Синее');
+  await msg('700');
+  await msg('4');
+  await msg('S, M, L');
+  await cb('a:skip:var');
+  await cb('a:skip:desc');
+  await freshEngine().handleUpdate({
+    update_id: id++,
+    message: { message_id: 9, from: { id: OWNER }, chat: { id: OWNER, type: 'private' }, photo: [{ file_id: 'AgACAgIAAxkBAAIBc2abcdef_-123' }] },
+  });
+  const created = store.listProducts().find((p) => p.name === 'Трико Новое Синее');
+  assert.ok(created, 'product created across cold starts');
+  assert.equal(created!.price, 700);
+  assert.equal(created!.category, 'Apparel');
+  assert.equal(created!.imageKey, '/api/photo/AgACAgIAAxkBAAIBc2abcdef_-123');
+  fs.rmSync(tempDir, { recursive: true, force: true });
 });
