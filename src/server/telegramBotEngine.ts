@@ -2,13 +2,22 @@ import {
   CLUB_CONTACT,
   formatCurrency,
   validateHumanName,
-  validateTajikPhone,
-  buildTelegramDirectMessage,
+  validatePhone,
   type GearProduct,
   type ProductCategory,
   type ProductInput,
 } from '../utils/storeLogic';
-import type { CatalogStore } from './catalogStore';
+import type { CatalogStore, CatalogResult } from './catalogStore';
+import type { AuthService } from './authService';
+import { RateLimiter } from './authService';
+import {
+  formatOrderForOwner,
+  ORDER_STATUS_LABELS,
+  type OrderNotifier,
+  type OrderService,
+  type OrderStatus,
+  type StoredOrder,
+} from './orderService';
 
 export const CATEGORY_LABELS_RU: Record<ProductCategory, string> = {
   Accessories: 'Борцовки',
@@ -26,10 +35,13 @@ export const ORDERED_CATEGORIES: ProductCategory[] = [
   'Gloves',
 ];
 
+// ---------------------------------------------------------------- Telegram types
+
 export interface TelegramInlineButton {
   text: string;
   callback_data?: string;
   url?: string;
+  web_app?: { url: string };
 }
 
 export interface TelegramKeyboardButton {
@@ -43,6 +55,7 @@ export type TelegramReplyMarkup =
       keyboard: TelegramKeyboardButton[][];
       resize_keyboard?: boolean;
       one_time_keyboard?: boolean;
+      is_persistent?: boolean;
     }
   | { remove_keyboard: true };
 
@@ -93,11 +106,13 @@ export interface TelegramUpdate {
 }
 
 export interface TelegramTransport {
-  sendMessage: (
+  sendMessage: (chatId: number | string, text: string, replyMarkup?: TelegramReplyMarkup) => Promise<void>;
+  sendPhoto?: (
     chatId: number | string,
-    text: string,
+    photoUrl: string,
+    caption: string,
     replyMarkup?: TelegramReplyMarkup
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   editMessageText?: (
     chatId: number | string,
     messageId: number,
@@ -108,103 +123,114 @@ export interface TelegramTransport {
   downloadPhoto?: (fileId: string) => Promise<{ buffer: Buffer; extension: string }>;
 }
 
+// ---------------------------------------------------------------- sessions
+
+type EditableField = 'name' | 'price' | 'stock' | 'sizes' | 'variants' | 'description' | 'photo';
+
 type AdminSession =
   | { mode: 'idle' }
   | {
       mode: 'add';
-      step:
-        | 'category'
-        | 'name'
-        | 'price'
-        | 'stock'
-        | 'sizes'
-        | 'variants'
-        | 'description'
-        | 'photo';
+      step: 'category' | 'name' | 'price' | 'stock' | 'sizes' | 'variants' | 'description' | 'photo';
       draft: Partial<ProductInput>;
     }
-  | {
-      mode: 'edit';
-      productId: string;
-      field: 'name' | 'price' | 'stock' | 'sizes' | 'variants' | 'description' | 'photo';
-    };
+  | { mode: 'edit'; productId: string; field: EditableField }
+  | { mode: 'reply'; clientId: number; clientName: string };
 
 type ClientSession = {
-  step: 'idle' | 'name' | 'phone' | 'message';
+  step: 'idle' | 'name' | 'phone' | 'message' | 'login';
   name?: string;
   phoneFormatted?: string;
   draftMessage?: string;
-  lastSentAt?: number;
+  loginToken?: string;
 };
 
 const ITEMS_PER_PAGE = 6;
+const CLIENT_PAGE = 5;
 
-export function isOwnerTelegramId(userId: number | string | undefined | null): boolean {
-  if (userId === undefined || userId === null) return false;
-  return String(userId).trim() === CLUB_CONTACT.ownerChatId;
+// Labels of persistent reply keyboards
+const OWNER_BTN = {
+  products: '📦 Товары',
+  add: '➕ Добавить товар',
+  orders: '🛒 Заказы',
+  stock: '📊 Склад',
+  site: '🌐 Сайт',
+  cancel: '❌ Отмена',
+};
+const CLIENT_BTN = {
+  catalog: '🛍 Каталог',
+  site: '🌐 Открыть сайт',
+  message: '✉️ Написать владельцу',
+  orders: '📦 Мои заказы',
+  info: '📍 Контакты и график',
+  cancel: '❌ Отмена',
+};
+
+export function parseOwnerIds(raw: string | undefined): string[] {
+  const ids = String(raw || '')
+    .split(/[,\s]+/)
+    .map((s) => s.trim())
+    .filter((s) => /^\d{3,20}$/.test(s));
+  return ids.length > 0 ? ids : [CLUB_CONTACT.ownerChatId];
 }
 
-/**
- * Validates a client phone number submitted in Telegram (either shared Telegram Contact or typed text).
- * Tajik numbers are formatted canonically via validateTajikPhone; verified Telegram international contacts
- * are also accepted while blocking obvious fake/repeated-digit patterns.
- */
+export function isOwnerTelegramId(
+  userId: number | string | undefined | null,
+  ownerIds: string[] = [CLUB_CONTACT.ownerChatId]
+): boolean {
+  if (userId === undefined || userId === null) return false;
+  return ownerIds.includes(String(userId).trim());
+}
+
+/** Validates a phone shared/typed in Telegram. */
 export function validateClientTelegramPhone(
   rawPhone: string,
   fromTelegramContact = false
 ): { valid: boolean; formatted?: string; error?: string } {
   const clean = String(rawPhone || '').trim();
-  const digits = clean.replace(/\D/g, '');
-
-  // Prefer canonical Tajikistan formatting first
-  if (digits.length === 9 || (digits.length === 12 && digits.startsWith('992'))) {
-    const tj = validateTajikPhone(clean);
-    if (tj.valid && tj.formatted) {
-      return { valid: true, formatted: tj.formatted };
-    }
-    return { valid: false, error: tj.error };
-  }
-
-  // Allow real international phone numbers shared via Telegram Contact button or typed with +code
-  if (fromTelegramContact || clean.startsWith('+')) {
-    if (digits.length < 8 || digits.length > 15) {
-      return {
-        valid: false,
-        error: 'Укажите корректный номер телефона (например, +992 92 777-45-67).',
-      };
-    }
-    const tail = digits.slice(-7);
-    if (/^(\d)\1{5,}/.test(tail) || tail === '1234567' || tail === '7654321') {
-      return {
-        valid: false,
-        error: 'Укажите настоящий номер телефона для обратной связи.',
-      };
-    }
-    return { valid: true, formatted: `+${digits}` };
-  }
-
-  return {
-    valid: false,
-    error:
-      'Введите номер Таджикистана (+992 XX XXX-XX-XX или 9 цифр) либо нажмите кнопку «📱 Отправить мой номер».',
-  };
+  const withPlus = fromTelegramContact && !clean.startsWith('+') ? `+${clean}` : clean;
+  const check = validatePhone(withPlus);
+  return check.valid
+    ? { valid: true, formatted: check.formatted }
+    : { valid: false, error: check.error };
 }
 
-export class TelegramBotEngine {
+function absoluteImageUrl(imageKey: string, appUrl: string): string | null {
+  if (/^https:\/\//i.test(imageKey)) return imageKey;
+  if (imageKey.startsWith('/') && /^https:\/\//i.test(appUrl)) return `${appUrl}${imageKey}`;
+  return null;
+}
+
+export class TelegramBotEngine implements OrderNotifier {
   private readonly store: CatalogStore;
   private readonly transport: TelegramTransport;
+  private readonly auth: AuthService | null;
+  private readonly orders: OrderService | null;
+  private readonly ownerIds: string[];
+  private readonly appUrl: string;
   private readonly adminSessions = new Map<number, AdminSession>();
   private readonly clientSessions = new Map<number, ClientSession>();
-  private readonly appUrl: string;
+  private readonly messageBurst = new RateLimiter(1, 30_000);
+  private readonly messageDaily = new RateLimiter(15, 24 * 60 * 60_000);
 
   constructor(options: {
     store: CatalogStore;
     transport: TelegramTransport;
+    auth?: AuthService | null;
+    orders?: OrderService | null;
+    ownerIds?: string[];
     appUrl?: string;
   }) {
     this.store = options.store;
     this.transport = options.transport;
+    this.auth = options.auth ?? null;
+    this.orders = options.orders ?? null;
+    this.ownerIds = options.ownerIds?.length ? options.ownerIds : [CLUB_CONTACT.ownerChatId];
     this.appUrl = (options.appUrl || '').replace(/\/+$/, '');
+  }
+
+  public isOwner(id: number | string | undefined): boolean {
+    return isOwnerTelegramId(id, this.ownerIds);
   }
 
   public async handleUpdate(update: TelegramUpdate): Promise<void> {
@@ -213,82 +239,118 @@ export class TelegramBotEngine {
       return;
     }
     if (update.message) {
-      await this.handleMessage(update.message);
+      const msg = update.message;
+      const fromId = msg.from?.id;
+      if (!fromId || msg.from?.is_bot || msg.chat.type !== 'private') return;
+      if (this.isOwner(fromId)) await this.handleOwnerMessage(msg, fromId, msg.chat.id);
+      else await this.handleClientMessage(msg, fromId, msg.chat.id);
     }
   }
+
+  private async send(chatId: number | string, text: string, markup?: TelegramReplyMarkup) {
+    await this.transport.sendMessage(chatId, text, markup);
+  }
+
+  private async sendOrEdit(chatId: number, text: string, markup: TelegramReplyMarkup, editMessageId?: number) {
+    if (editMessageId && this.transport.editMessageText) {
+      await this.transport.editMessageText(chatId, editMessageId, text, markup);
+    } else {
+      await this.send(chatId, text, markup);
+    }
+  }
+
+  private async sendToOwners(text: string, markup?: TelegramReplyMarkup) {
+    for (const id of this.ownerIds) {
+      await this.send(id, text, markup).catch(() => {});
+    }
+  }
+
+  private siteButton(label = '🌐 Открыть сайт', path = ''): TelegramInlineButton | null {
+    if (!/^https:\/\//i.test(this.appUrl)) return null;
+    return { text: label, web_app: { url: `${this.appUrl}${path}` } };
+  }
+
+  // ===========================================================================
+  // ORDER NOTIFIER (called by OrderService)
+  // ===========================================================================
+
+  private orderActionMarkup(id: string, status: OrderStatus): TelegramReplyMarkup {
+    const rows: TelegramInlineButton[][] = [];
+    if (status === 'new') {
+      rows.push([
+        { text: '✅ Подтвердить', callback_data: `o:confirmed:${id}` },
+        { text: '❌ Отменить', callback_data: `o:cancelled:${id}` },
+      ]);
+    }
+    if (status === 'confirmed') {
+      rows.push([
+        { text: '🚚 В доставке', callback_data: `o:shipped:${id}` },
+        { text: '🏁 Выполнен', callback_data: `o:completed:${id}` },
+      ]);
+      rows.push([{ text: '❌ Отменить', callback_data: `o:cancelled:${id}` }]);
+    }
+    if (status === 'shipped') {
+      rows.push([{ text: '🏁 Выполнен', callback_data: `o:completed:${id}` }]);
+    }
+    if (status !== 'cancelled' && status !== 'completed') {
+      rows.push([{ text: '🚫 Фейк — отменить и заблокировать номер', callback_data: `o:block:${id}` }]);
+    }
+    return { inline_keyboard: rows };
+  }
+
+  async notifyOwnerNewOrder(id: string, order: StoredOrder): Promise<void> {
+    await this.sendToOwners(formatOrderForOwner(id, order), this.orderActionMarkup(id, order.status));
+  }
+
+  async notifyCustomer(order: StoredOrder, text: string): Promise<void> {
+    if (order.telegramId) await this.send(order.telegramId, text).catch(() => {});
+  }
+
+  // ===========================================================================
+  // OWNER FLOW
+  // ===========================================================================
 
   private getOwnerReplyKeyboard(): TelegramReplyMarkup {
     return {
       keyboard: [
-        [{ text: '📦 Список и остатки' }, { text: '➕ Добавить товар' }],
-        [{ text: '📊 Сводка склада' }, { text: '❌ Отмена' }],
+        [{ text: OWNER_BTN.products }, { text: OWNER_BTN.add }],
+        [{ text: OWNER_BTN.orders }, { text: OWNER_BTN.stock }],
+        [{ text: OWNER_BTN.site }, { text: OWNER_BTN.cancel }],
       ],
       resize_keyboard: true,
+      is_persistent: true,
     };
   }
-
-  private getClientReplyKeyboard(): TelegramReplyMarkup {
-    return {
-      keyboard: [
-        [{ text: '✉️ Написать владельцу' }],
-        [{ text: '📅 График и контакты' }, { text: '❌ Отмена' }],
-      ],
-      resize_keyboard: true,
-    };
-  }
-
-  private async handleMessage(msg: TelegramMessage): Promise<void> {
-    const fromId = msg.from?.id;
-    const chatId = msg.chat.id;
-    if (!fromId || msg.from?.is_bot) return;
-
-    if (isOwnerTelegramId(fromId)) {
-      await this.handleOwnerMessage(msg, fromId, chatId);
-    } else {
-      await this.handleClientMessage(msg, fromId, chatId);
-    }
-  }
-
-  // =========================================================================
-  // OWNER / ADMIN FLOW (Strictly gated to CLUB_CONTACT.ownerChatId = 979409624)
-  // =========================================================================
 
   private async sendOwnerMainMenu(chatId: number, prefix?: string): Promise<void> {
     const all = this.store.listProducts();
     const outOfStock = all.filter((p) => p.stock <= 0).length;
     const totalUnits = all.reduce((sum, p) => sum + p.stock, 0);
-
     const lines = [
       prefix ? `${prefix}\n` : '',
-      `🛡 Панель владельца UsmonovTeam (${CLUB_CONTACT.ownerName})`,
-      `━━━━━━━━━━━━━━━━━━━━`,
-      `📦 Товаров в каталоге: ${all.length} позиций`,
-      `📊 Всего единиц на складе: ${totalUnits} шт.`,
-      outOfStock > 0 ? `⚠️ Нет в наличии: ${outOfStock} поз.` : `✅ Все позиции в наличии`,
+      `👑 Панель владельца UsmonovTeam`,
+      `Вы распознаны как владелец — вам доступно управление магазином.`,
       ``,
-      `Выберите действие кнопками ниже:`,
-    ].filter(Boolean);
-
-    await this.transport.sendMessage(chatId, lines.join('\n'), this.getOwnerReplyKeyboard());
+      `📦 Товаров: ${all.length} · на складе ${totalUnits} шт.`,
+      outOfStock > 0 ? `⚠️ Закончились: ${outOfStock} поз.` : `✅ Все позиции в наличии`,
+      `💾 База: ${this.store.backend === 'firestore' ? 'Firebase (Firestore)' : 'локальный файл'}`,
+      ``,
+      `Товары — изменить цену, остаток, фото или удалить`,
+      `Добавить товар — пошагово, с фото`,
+      `Заказы — подтвердить, отменить, заблокировать фейк`,
+    ].filter((l, i) => l !== '' || i > 0);
+    await this.send(chatId, lines.join('\n'), this.getOwnerReplyKeyboard());
   }
 
-  private async sendOwnerProductList(
-    chatId: number,
-    page = 0,
-    editMessageId?: number
-  ): Promise<void> {
+  private async sendOwnerProductList(chatId: number, page = 0, editMessageId?: number): Promise<void> {
     const products = this.store.listProducts();
     if (products.length === 0) {
-      const emptyText =
-        '📦 Каталог пока пуст. Нажмите «➕ Добавить товар», чтобы добавить первую позицию с фото.';
-      const markup: TelegramReplyMarkup = {
-        inline_keyboard: [[{ text: '➕ Добавить товар', callback_data: 'a:add' }]],
-      };
-      if (editMessageId && this.transport.editMessageText) {
-        await this.transport.editMessageText(chatId, editMessageId, emptyText, markup);
-      } else {
-        await this.transport.sendMessage(chatId, emptyText, markup);
-      }
+      await this.sendOrEdit(
+        chatId,
+        '📦 Каталог пуст. Нажмите «➕ Добавить товар», чтобы добавить первую позицию.',
+        { inline_keyboard: [[{ text: '➕ Добавить товар', callback_data: 'a:add' }]] },
+        editMessageId
+      );
       return;
     }
 
@@ -299,52 +361,35 @@ export class TelegramBotEngine {
     const keyboard: TelegramInlineButton[][] = slice.map((p) => {
       const shortName = p.name.length > 26 ? `${p.name.slice(0, 25)}…` : p.name;
       const stockTag = p.stock > 0 ? `${p.stock}шт` : '0шт!';
-      return [
-        {
-          text: `${shortName} · ${p.price}с · ${stockTag}`,
-          callback_data: `a:v:${p.id}:${safePage}`,
-        },
-      ];
+      return [{ text: `${shortName} · ${p.price}с · ${stockTag}`, callback_data: `a:v:${p.id}:${safePage}` }];
     });
 
     const navRow: TelegramInlineButton[] = [];
-    if (safePage > 0) {
-      navRow.push({ text: '⬅️ Назад', callback_data: `a:l:${safePage - 1}` });
-    }
-    if (safePage < totalPages - 1) {
-      navRow.push({ text: 'Вперёд ➡️', callback_data: `a:l:${safePage + 1}` });
-    }
-    if (navRow.length > 0) keyboard.push(navRow);
-
+    if (safePage > 0) navRow.push({ text: '⬅️', callback_data: `a:l:${safePage - 1}` });
+    navRow.push({ text: `${safePage + 1}/${totalPages}`, callback_data: `a:l:${safePage}` });
+    if (safePage < totalPages - 1) navRow.push({ text: '➡️', callback_data: `a:l:${safePage + 1}` });
+    keyboard.push(navRow);
     keyboard.push([{ text: '➕ Добавить новый товар', callback_data: 'a:add' }]);
 
-    const text = [
-      `📦 Каталог товаров (${products.length} поз.) — стр. ${safePage + 1}/${totalPages}`,
-      `Нажмите на товар, чтобы изменить цену, кол-во, фото или удалить:`,
-    ].join('\n');
-
-    if (editMessageId && this.transport.editMessageText) {
-      await this.transport.editMessageText(chatId, editMessageId, text, {
-        inline_keyboard: keyboard,
-      });
-    } else {
-      await this.transport.sendMessage(chatId, text, { inline_keyboard: keyboard });
-    }
+    await this.sendOrEdit(
+      chatId,
+      `📦 Каталог (${products.length} поз.)\nНажмите на товар, чтобы изменить или удалить его:`,
+      { inline_keyboard: keyboard },
+      editMessageId
+    );
   }
 
   private formatProductCardText(p: GearProduct): string {
-    const catLabel = CATEGORY_LABELS_RU[p.category] || p.category;
     return [
       `🏷 ${p.name}`,
       `━━━━━━━━━━━━━━━━━━━━`,
-      `📂 Категория: ${catLabel}`,
+      `📂 Категория: ${CATEGORY_LABELS_RU[p.category] || p.category}`,
       `💰 Цена: ${formatCurrency(p.price)}`,
-      `📦 Остаток (кол-во): ${p.stock} шт.${p.stock === 0 ? ' (НЕТ В НАЛИЧИИ)' : ''}`,
+      `📦 Остаток: ${p.stock} шт.${p.stock === 0 ? ' (НЕТ В НАЛИЧИИ)' : ''}`,
       `📏 Размеры: ${p.sizes}`,
       `🎨 Вариант: ${p.variants}`,
-      `⭐ На главной (Хит): ${p.featured ? 'Да' : 'Нет'}`,
-      `🖼 Фото: ${p.imageKey}`,
-      `📝 Описание: ${p.description}`,
+      `⭐ Хит на главной: ${p.featured ? 'да' : 'нет'}`,
+      `📝 ${p.description}`,
     ].join('\n');
   }
 
@@ -352,14 +397,14 @@ export class TelegramBotEngine {
     return {
       inline_keyboard: [
         [
-          { text: '➖5', callback_data: `a:s:${p.id}:-5` },
-          { text: '➖1', callback_data: `a:s:${p.id}:-1` },
-          { text: '➕1', callback_data: `a:s:${p.id}:1` },
-          { text: '➕5', callback_data: `a:s:${p.id}:5` },
+          { text: '−5', callback_data: `a:s:${p.id}:-5` },
+          { text: '−1', callback_data: `a:s:${p.id}:-1` },
+          { text: '+1', callback_data: `a:s:${p.id}:1` },
+          { text: '+5', callback_data: `a:s:${p.id}:5` },
         ],
         [
-          { text: '🔢 Задать кол-во', callback_data: `a:e:k:${p.id}` },
-          { text: '💰 Цена (с.)', callback_data: `a:e:p:${p.id}` },
+          { text: '🔢 Кол-во', callback_data: `a:e:k:${p.id}` },
+          { text: '💰 Цена', callback_data: `a:e:p:${p.id}` },
         ],
         [
           { text: '✏️ Название', callback_data: `a:e:n:${p.id}` },
@@ -370,136 +415,157 @@ export class TelegramBotEngine {
           { text: '📝 Описание', callback_data: `a:e:d:${p.id}` },
         ],
         [
-          { text: '🖼 Заменить фото', callback_data: `a:e:i:${p.id}` },
-          { text: p.featured ? '⭐ Убрать из хитов' : '☆ Сделать хитом', callback_data: `a:f:${p.id}` },
+          { text: '🖼 Фото', callback_data: `a:e:i:${p.id}` },
+          { text: p.featured ? '⭐ Убрать из хитов' : '☆ В хиты', callback_data: `a:f:${p.id}` },
         ],
         [
-          { text: '🗑 Удалить товар', callback_data: `a:d0:${p.id}` },
+          { text: '🗑 Удалить', callback_data: `a:d0:${p.id}` },
           { text: '⬅️ К списку', callback_data: `a:l:${backPage}` },
         ],
       ],
     };
   }
 
-  private async sendProductCard(
-    chatId: number,
-    productId: string,
-    backPage = 0,
-    editMessageId?: number
-  ): Promise<void> {
+  private async sendProductCard(chatId: number, productId: string, backPage = 0, editMessageId?: number) {
     const product = this.store.getProductById(productId);
     if (!product) {
-      const msg = '⚠️ Товар не найден или уже удалён.';
-      if (editMessageId && this.transport.editMessageText) {
-        await this.transport.editMessageText(chatId, editMessageId, msg, {
-          inline_keyboard: [[{ text: '⬅️ К списку', callback_data: 'a:l:0' }]],
-        });
-      } else {
-        await this.transport.sendMessage(chatId, msg);
-      }
+      await this.sendOrEdit(
+        chatId,
+        '⚠️ Товар не найден или уже удалён.',
+        { inline_keyboard: [[{ text: '⬅️ К списку', callback_data: 'a:l:0' }]] },
+        editMessageId
+      );
       return;
     }
-
-    const text = this.formatProductCardText(product);
-    const markup = this.getProductCardMarkup(product, backPage);
-    if (editMessageId && this.transport.editMessageText) {
-      await this.transport.editMessageText(chatId, editMessageId, text, markup);
-    } else {
-      await this.transport.sendMessage(chatId, text, markup);
-    }
+    await this.sendOrEdit(
+      chatId,
+      this.formatProductCardText(product),
+      this.getProductCardMarkup(product, backPage),
+      editMessageId
+    );
   }
 
   private async startAddWizard(chatId: number, ownerId: number): Promise<void> {
-    this.adminSessions.set(ownerId, {
-      mode: 'add',
-      step: 'category',
-      draft: { featured: false },
-    });
-
+    this.adminSessions.set(ownerId, { mode: 'add', step: 'category', draft: { featured: false } });
     const catButtons: TelegramInlineButton[][] = ORDERED_CATEGORIES.map((cat, idx) => [
       { text: CATEGORY_LABELS_RU[cat], callback_data: `a:c:${idx}` },
     ]);
     catButtons.push([{ text: '❌ Отмена', callback_data: 'a:x' }]);
-
-    await this.transport.sendMessage(
-      chatId,
-      '➕ Добавление нового товара\n\nШаг 1/7: Выберите категорию товара:',
-      { inline_keyboard: catButtons }
-    );
+    await this.send(chatId, '➕ Новый товар\n\nШаг 1/7: выберите категорию:', { inline_keyboard: catButtons });
   }
 
-  private async handleOwnerMessage(
-    msg: TelegramMessage,
-    ownerId: number,
-    chatId: number
-  ): Promise<void> {
+  private async sendOwnerOrders(chatId: number): Promise<void> {
+    if (!this.orders) {
+      await this.send(chatId, 'Модуль заказов не подключён.');
+      return;
+    }
+    const active = await this.orders.listByStatus(['new', 'confirmed', 'shipped']);
+    if (active.length === 0) {
+      await this.send(chatId, '🛒 Активных заказов нет. Новые заказы приходят сюда автоматически.');
+      return;
+    }
+    await this.send(chatId, `🛒 Активные заказы: ${active.length}`);
+    for (const o of active.slice(0, 10)) {
+      await this.send(chatId, formatOrderForOwner(o.id, o), this.orderActionMarkup(o.id, o.status));
+    }
+  }
+
+  private async handleOwnerMessage(msg: TelegramMessage, ownerId: number, chatId: number): Promise<void> {
     const text = (msg.text || '').trim();
     const session = this.adminSessions.get(ownerId) || { mode: 'idle' };
 
-    // Global owner commands / top-level menu triggers
-    if (
-      text === '/start' ||
-      text === '/admin' ||
-      text === '/menu' ||
-      text === '/cancel' ||
-      text === '❌ Отмена'
-    ) {
+    if (['/start', '/admin', '/menu', '/cancel', OWNER_BTN.cancel].includes(text)) {
       this.adminSessions.set(ownerId, { mode: 'idle' });
-      const prefix =
-        text === '/cancel' || text === '❌ Отмена' ? '↩️ Действие отменено.' : undefined;
+      const prefix = text === '/cancel' || text === OWNER_BTN.cancel ? '↩️ Действие отменено.' : undefined;
       await this.sendOwnerMainMenu(chatId, prefix);
       return;
     }
-
-    if (text === '/list' || text === '📦 Список и остатки') {
+    if (text === '/list' || text === OWNER_BTN.products) {
       this.adminSessions.set(ownerId, { mode: 'idle' });
       await this.sendOwnerProductList(chatId, 0);
       return;
     }
-
-    if (text === '/add' || text === '➕ Добавить товар') {
+    if (text === '/add' || text === OWNER_BTN.add) {
       await this.startAddWizard(chatId, ownerId);
       return;
     }
-
-    if (text === '📊 Сводка склада') {
+    if (text === '/orders' || text === OWNER_BTN.orders) {
+      this.adminSessions.set(ownerId, { mode: 'idle' });
+      await this.sendOwnerOrders(chatId);
+      return;
+    }
+    if (text === OWNER_BTN.site) {
+      const btn = this.siteButton();
+      await this.send(
+        chatId,
+        this.appUrl ? `🌐 Сайт магазина: ${this.appUrl}` : 'APP_URL не задан на сервере.',
+        btn ? { inline_keyboard: [[btn]] } : undefined
+      );
+      return;
+    }
+    if (text === OWNER_BTN.stock) {
       this.adminSessions.set(ownerId, { mode: 'idle' });
       const products = this.store.listProducts();
       const zero = products.filter((p) => p.stock === 0);
       const low = products.filter((p) => p.stock > 0 && p.stock <= 5);
-      const lines = [
-        '📊 Сводка склада UsmonovTeam',
-        `━━━━━━━━━━━━━━━━━━━━`,
-        `Всего позиций: ${products.length}`,
-        `Общий остаток: ${products.reduce((s, p) => s + p.stock, 0)} шт.`,
-        `Закончились (0 шт.): ${zero.length > 0 ? zero.map((p) => p.name).join(', ') : 'нет'}`,
-        `Мало (1–5 шт.): ${low.length > 0 ? low.map((p) => `${p.name} (${p.stock}шт)`).join(', ') : 'нет'}`,
-      ];
-      await this.transport.sendMessage(chatId, lines.join('\n'), this.getOwnerReplyKeyboard());
+      await this.send(
+        chatId,
+        [
+          '📊 Склад',
+          `━━━━━━━━━━━━━━━━━━━━`,
+          `Позиций: ${products.length}`,
+          `Всего единиц: ${products.reduce((s, p) => s + p.stock, 0)} шт.`,
+          `Закончились: ${zero.length > 0 ? zero.map((p) => p.name).join(', ') : 'нет'}`,
+          `Мало (1–5): ${low.length > 0 ? low.map((p) => `${p.name} (${p.stock})`).join(', ') : 'нет'}`,
+        ].join('\n'),
+        this.getOwnerReplyKeyboard()
+      );
+      return;
+    }
+    if (text.startsWith('/unblock')) {
+      const arg = text.replace('/unblock', '').trim();
+      const phone = validatePhone(arg);
+      if (!this.auth || !phone.valid || !phone.digits) {
+        await this.send(chatId, 'Использование: /unblock +992 92 777-45-67');
+        return;
+      }
+      await this.auth.unblock({ phoneDigits: phone.digits });
+      await this.send(chatId, `✅ Номер ${phone.formatted} разблокирован.`);
+      return;
+    }
+    if (text.startsWith('/block')) {
+      const arg = text.replace('/block', '').trim();
+      const phone = validatePhone(arg);
+      if (!this.auth || !phone.valid || !phone.digits) {
+        await this.send(chatId, 'Использование: /block +992 92 777-45-67');
+        return;
+      }
+      await this.auth.block({ phoneDigits: phone.digits }, 'Заблокирован владельцем вручную');
+      await this.send(chatId, `🚫 Номер ${phone.formatted} заблокирован: заказы и сообщения с него не принимаются.`);
       return;
     }
 
-    // Photo input handling for Add Wizard or Photo Edit
     if (msg.photo && msg.photo.length > 0) {
       await this.handleOwnerPhotoMessage(msg, ownerId, chatId, session);
       return;
     }
-
-    // Wizard text steps
     if (session.mode === 'add') {
       await this.handleOwnerAddTextStep(text, ownerId, chatId, session);
       return;
     }
-
     if (session.mode === 'edit') {
       await this.handleOwnerEditTextStep(text, ownerId, chatId, session);
       return;
     }
+    if (session.mode === 'reply') {
+      if (text.length < 1) return;
+      await this.send(session.clientId, `💬 Ответ от владельца (${CLUB_CONTACT.ownerName}):\n\n${text.slice(0, 3500)}`);
+      this.adminSessions.set(ownerId, { mode: 'idle' });
+      await this.send(chatId, `✅ Ответ отправлен клиенту ${session.clientName}.`, this.getOwnerReplyKeyboard());
+      return;
+    }
 
-    await this.sendOwnerMainMenu(
-      chatId,
-      'Используйте кнопки меню ниже для управления товарами или введите /list.'
-    );
+    await this.sendOwnerMainMenu(chatId, 'Используйте кнопки меню ниже.');
   }
 
   private async handleOwnerPhotoMessage(
@@ -510,55 +576,41 @@ export class TelegramBotEngine {
   ): Promise<void> {
     if (!msg.photo || msg.photo.length === 0) return;
     const largest = msg.photo[msg.photo.length - 1];
-
-    if (
-      !(session.mode === 'add' && session.step === 'photo') &&
-      !(session.mode === 'edit' && session.field === 'photo')
-    ) {
-      await this.transport.sendMessage(
+    const wantsPhoto =
+      (session.mode === 'add' && session.step === 'photo') || (session.mode === 'edit' && session.field === 'photo');
+    if (!wantsPhoto) {
+      await this.send(
         chatId,
-        '📸 Чтобы прикрепить фото к товару, выберите «➕ Добавить товар» или откройте товар из «📦 Список и остатки» → «🖼 Заменить фото».'
+        '📸 Чтобы прикрепить фото, нажмите «➕ Добавить товар» или откройте товар в «📦 Товары» → «🖼 Фото».'
       );
       return;
     }
-
     if (!this.transport.downloadPhoto) {
-      await this.transport.sendMessage(chatId, '⚠️ Загрузка фото не настроена на сервере.');
+      await this.send(chatId, '⚠️ Загрузка фото не настроена на сервере.');
       return;
     }
 
     let savedPath = '';
     try {
       const downloaded = await this.transport.downloadPhoto(largest.file_id);
-      savedPath = this.store.saveUploadedImage(downloaded.buffer, downloaded.extension);
+      savedPath = await this.store.saveUploadedImage(downloaded.buffer, downloaded.extension);
     } catch (err) {
-      await this.transport.sendMessage(
-        chatId,
-        `❌ Не удалось сохранить фото: ${err instanceof Error ? err.message : 'ошибка загрузки'}`
-      );
+      await this.send(chatId, `❌ Не удалось сохранить фото: ${err instanceof Error ? err.message : 'ошибка'}`);
       return;
     }
 
-    if (session.mode === 'add' && session.step === 'photo') {
+    if (session.mode === 'add') {
       await this.finalizeAddProduct(ownerId, chatId, session.draft, savedPath);
       return;
     }
-
-    if (session.mode === 'edit' && session.field === 'photo') {
-      const updated = this.store.updateProduct(
-        session.productId,
-        { imageKey: savedPath },
-        `tg_${ownerId}`
-      );
+    if (session.mode === 'edit') {
+      const updated = await this.store.updateProduct(session.productId, { imageKey: savedPath }, `tg_${ownerId}`);
       this.adminSessions.set(ownerId, { mode: 'idle' });
       if (!updated.ok) {
-        await this.transport.sendMessage(chatId, `❌ ${updated.error}`);
+        await this.send(chatId, `❌ ${updated.error}`);
         return;
       }
-      await this.transport.sendMessage(
-        chatId,
-        `✅ Фотография товара «${updated.product.name}» обновлена и сразу появилась на сайте!`
-      );
+      await this.send(chatId, `✅ Фото «${updated.product.name}» обновлено — уже на сайте и в приложении.`);
       await this.sendProductCard(chatId, updated.product.id, 0);
     }
   }
@@ -569,7 +621,7 @@ export class TelegramBotEngine {
     draft: Partial<ProductInput>,
     imageKey: string
   ): Promise<void> {
-    const result = this.store.createProduct(
+    const result = await this.store.createProduct(
       {
         name: draft.name || 'Новый товар',
         category: draft.category || 'Accessories',
@@ -583,151 +635,116 @@ export class TelegramBotEngine {
       },
       `tg_${ownerId}`
     );
-
     this.adminSessions.set(ownerId, { mode: 'idle' });
-
     if (!result.ok) {
-      await this.transport.sendMessage(
-        chatId,
-        `❌ Не удалось создать товар: ${result.error}`,
-        this.getOwnerReplyKeyboard()
-      );
+      await this.send(chatId, `❌ Не удалось создать товар: ${result.error}`, this.getOwnerReplyKeyboard());
       return;
     }
-
-    await this.transport.sendMessage(
+    await this.send(
       chatId,
-      `✅ Товар добавлен в базу и сразу появился на сайте!\n\n${this.formatProductCardText(result.product)}`,
+      `✅ Товар добавлен в базу и уже виден на сайте!\n\n${this.formatProductCardText(result.product)}`,
       this.getProductCardMarkup(result.product, 0)
     );
   }
 
+  private async askNextAddStep(chatId: number, step: Extract<AdminSession, { mode: 'add' }>['step']) {
+    const prompts: Record<string, [string, TelegramReplyMarkup | undefined]> = {
+      price: ['Шаг 3/7: цена в сомони (число, например 950):', undefined],
+      stock: ['Шаг 4/7: количество на складе (целое число, например 12):', undefined],
+      sizes: [
+        'Шаг 5/7: размеры через запятую (39, 40, 41 или S, M, L):',
+        { inline_keyboard: [[{ text: '⏭ S, M, L, XL', callback_data: 'a:skip:sz' }]] },
+      ],
+      variants: [
+        'Шаг 6/7: расцветка / особенность модели (например: Чёрный / Золото):',
+        { inline_keyboard: [[{ text: '⏭ Пропустить', callback_data: 'a:skip:var' }]] },
+      ],
+      description: [
+        'Шаг 7/7: короткое описание для покупателей (до 600 символов):',
+        { inline_keyboard: [[{ text: '⏭ Стандартное описание', callback_data: 'a:skip:desc' }]] },
+      ],
+      photo: [
+        '📸 Последний шаг: отправьте фото товара в этот чат.',
+        { inline_keyboard: [[{ text: '⏭ Сохранить без фото', callback_data: 'a:skip:img' }]] },
+      ],
+    };
+    const [text, markup] = prompts[step] || ['', undefined];
+    if (text) await this.send(chatId, text, markup);
+  }
+
   private async handleOwnerAddTextStep(
     text: string,
-    ownerId: number,
+    _ownerId: number,
     chatId: number,
     session: Extract<AdminSession, { mode: 'add' }>
   ): Promise<void> {
     if (!text) {
-      await this.transport.sendMessage(chatId, 'Пожалуйста, отправьте текстовое значение (или /cancel).');
+      await this.send(chatId, 'Отправьте текстовое значение (или /cancel).');
       return;
     }
-
-    if (session.step === 'category') {
-      await this.transport.sendMessage(
-        chatId,
-        'Выберите категорию с помощью кнопок выше или нажмите «❌ Отмена».'
-      );
-      return;
-    }
-
-    if (session.step === 'name') {
-      if (text.length < 2 || text.length > 100) {
-        await this.transport.sendMessage(chatId, 'Название должно быть от 2 до 100 символов. Попробуйте снова:');
+    switch (session.step) {
+      case 'category':
+        await this.send(chatId, 'Выберите категорию кнопками выше или нажмите «❌ Отмена».');
         return;
-      }
-      session.draft.name = text;
-      session.step = 'price';
-      await this.transport.sendMessage(
-        chatId,
-        'Шаг 3/7: Введите цену в сомони (только число, например: 950):'
-      );
-      return;
-    }
-
-    if (session.step === 'price') {
-      const price = Number(text.replace(',', '.').replace(/\s+/g, ''));
-      if (!Number.isFinite(price) || price < 0 || price > 100000) {
-        await this.transport.sendMessage(chatId, 'Введите корректную цену от 0 до 100000 (например: 850):');
-        return;
-      }
-      session.draft.price = Math.round(price * 100) / 100;
-      session.step = 'stock';
-      await this.transport.sendMessage(
-        chatId,
-        'Шаг 4/7: Введите количество товара на складе (целое число, например: 12):'
-      );
-      return;
-    }
-
-    if (session.step === 'stock') {
-      const stock = Number(text.replace(/\s+/g, ''));
-      if (!Number.isInteger(stock) || stock < 0 || stock > 100000) {
-        await this.transport.sendMessage(chatId, 'Введите целое количество от 0 до 100000 (например: 10):');
-        return;
-      }
-      session.draft.stock = stock;
-      session.step = 'sizes';
-      await this.transport.sendMessage(
-        chatId,
-        'Шаг 5/7: Введите доступные размеры через запятую (например: 39, 40, 41, 42 или S, M, L):',
-        {
-          inline_keyboard: [[{ text: '⏭ Стандарт (S, M, L, XL)', callback_data: 'a:skip:sz' }]],
+      case 'name':
+        if (text.length < 2 || text.length > 100) {
+          await this.send(chatId, 'Название — от 2 до 100 символов. Попробуйте снова:');
+          return;
         }
-      );
-      return;
-    }
-
-    if (session.step === 'sizes') {
-      if (text.length > 80) {
-        await this.transport.sendMessage(chatId, 'Строка размеров слишком длинная (макс. 80 символов).');
-        return;
+        session.draft.name = text;
+        session.step = 'price';
+        break;
+      case 'price': {
+        const price = Number(text.replace(',', '.').replace(/\s+/g, ''));
+        if (!Number.isFinite(price) || price < 0 || price > 100000) {
+          await this.send(chatId, 'Введите цену от 0 до 100000 (например: 850):');
+          return;
+        }
+        session.draft.price = Math.round(price * 100) / 100;
+        session.step = 'stock';
+        break;
       }
-      session.draft.sizes = text;
-      session.step = 'variants';
-      await this.transport.sendMessage(
-        chatId,
-        'Шаг 6/7: Укажите расцветку или особенность модели (например: Чёрный / Золото):',
-        {
-          inline_keyboard: [[{ text: '⏭ Пропустить (Стандарт)', callback_data: 'a:skip:var' }]],
+      case 'stock': {
+        const stock = Number(text.replace(/\s+/g, ''));
+        if (!Number.isInteger(stock) || stock < 0 || stock > 100000) {
+          await this.send(chatId, 'Введите целое количество от 0 до 100000:');
+          return;
         }
-      );
-      return;
-    }
-
-    if (session.step === 'variants') {
-      if (text.length > 120) {
-        await this.transport.sendMessage(chatId, 'Вариант слишком длинный (макс. 120 символов).');
-        return;
+        session.draft.stock = stock;
+        session.step = 'sizes';
+        break;
       }
-      session.draft.variants = text;
-      session.step = 'description';
-      await this.transport.sendMessage(
-        chatId,
-        'Шаг 7/7 (текст): Введите короткое описание товара для покупателей (до 600 символов):',
-        {
-          inline_keyboard: [[{ text: '⏭ Стандартное описание', callback_data: 'a:skip:desc' }]],
+      case 'sizes':
+        if (text.length > 80) {
+          await this.send(chatId, 'Слишком длинно (макс. 80 символов).');
+          return;
         }
-      );
-      return;
-    }
-
-    if (session.step === 'description') {
-      if (text.length < 2 || text.length > 600) {
-        await this.transport.sendMessage(chatId, 'Описание должно быть от 2 до 600 символов.');
+        session.draft.sizes = text;
+        session.step = 'variants';
+        break;
+      case 'variants':
+        if (text.length > 120) {
+          await this.send(chatId, 'Слишком длинно (макс. 120 символов).');
+          return;
+        }
+        session.draft.variants = text;
+        session.step = 'description';
+        break;
+      case 'description':
+        if (text.length < 2 || text.length > 600) {
+          await this.send(chatId, 'Описание — от 2 до 600 символов.');
+          return;
+        }
+        session.draft.description = text;
+        session.step = 'photo';
+        break;
+      case 'photo':
+        await this.send(chatId, '📸 Отправьте именно фото или нажмите «⏭ Сохранить без фото».', {
+          inline_keyboard: [[{ text: '⏭ Сохранить без фото', callback_data: 'a:skip:img' }]],
+        });
         return;
-      }
-      session.draft.description = text;
-      session.step = 'photo';
-      await this.transport.sendMessage(
-        chatId,
-        '📸 Финальный шаг: Отправьте фотографию товара прямо в этот чат (как обычное фото) — товар сразу появится на сайте!',
-        {
-          inline_keyboard: [[{ text: '⏭ Сохранить без нового фото', callback_data: 'a:skip:img' }]],
-        }
-      );
-      return;
     }
-
-    if (session.step === 'photo') {
-      await this.transport.sendMessage(
-        chatId,
-        '📸 Отправьте именно фотографию (картинку) в чат или нажмите кнопку «⏭ Сохранить без нового фото».',
-        {
-          inline_keyboard: [[{ text: '⏭ Сохранить без нового фото', callback_data: 'a:skip:img' }]],
-        }
-      );
-    }
+    await this.askNextAddStep(chatId, session.step);
   }
 
   private async handleOwnerEditTextStep(
@@ -737,141 +754,114 @@ export class TelegramBotEngine {
     session: Extract<AdminSession, { mode: 'edit' }>
   ): Promise<void> {
     if (session.field === 'photo') {
-      await this.transport.sendMessage(
-        chatId,
-        '📸 Отправьте новую фотографию товара в чат (или /cancel для отмены).'
-      );
+      await this.send(chatId, '📸 Отправьте новое фото товара (или /cancel).');
       return;
     }
-
-    let result: { ok: true; product: GearProduct } | { ok: false; error: string };
-
+    const by = `tg_${ownerId}`;
+    let result: CatalogResult;
     if (session.field === 'stock') {
       const exact = Number(text.replace(/\s+/g, ''));
       if (!Number.isInteger(exact) || exact < 0 || exact > 100000) {
-        await this.transport.sendMessage(chatId, 'Введите целое число от 0 до 100000 (например: 15):');
+        await this.send(chatId, 'Введите целое число от 0 до 100000:');
         return;
       }
-      result = this.store.adjustStock(session.productId, { exact }, `tg_${ownerId}`);
+      result = await this.store.adjustStock(session.productId, { exact }, by);
     } else if (session.field === 'price') {
       const price = Number(text.replace(',', '.').replace(/\s+/g, ''));
       if (!Number.isFinite(price) || price < 0 || price > 100000) {
-        await this.transport.sendMessage(chatId, 'Введите цену числом от 0 до 100000 (например: 990):');
+        await this.send(chatId, 'Введите цену числом от 0 до 100000:');
         return;
       }
-      result = this.store.updateProduct(session.productId, { price }, `tg_${ownerId}`);
-    } else if (session.field === 'name') {
-      result = this.store.updateProduct(session.productId, { name: text }, `tg_${ownerId}`);
-    } else if (session.field === 'sizes') {
-      result = this.store.updateProduct(session.productId, { sizes: text }, `tg_${ownerId}`);
-    } else if (session.field === 'variants') {
-      result = this.store.updateProduct(session.productId, { variants: text }, `tg_${ownerId}`);
+      result = await this.store.updateProduct(session.productId, { price }, by);
     } else {
-      result = this.store.updateProduct(session.productId, { description: text }, `tg_${ownerId}`);
+      result = await this.store.updateProduct(session.productId, { [session.field]: text }, by);
     }
 
     if (!result.ok) {
-      await this.transport.sendMessage(chatId, `❌ ${result.error} Попробуйте ещё раз или /cancel.`);
+      await this.send(chatId, `❌ ${result.error} Попробуйте ещё раз или /cancel.`);
       return;
     }
-
     this.adminSessions.set(ownerId, { mode: 'idle' });
-    await this.transport.sendMessage(
-      chatId,
-      `✅ Изменения сохранены и сразу синхронизированы с сайтом!`
-    );
+    await this.send(chatId, '✅ Сохранено — изменения уже на сайте и в приложении.');
     await this.sendProductCard(chatId, result.product.id, 0);
   }
+
+  // ===========================================================================
+  // CALLBACKS
+  // ===========================================================================
 
   private async handleCallbackQuery(query: TelegramCallbackQuery): Promise<void> {
     const fromId = query.from.id;
     const chatId = query.message?.chat.id ?? fromId;
     const messageId = query.message?.message_id;
     const data = String(query.data || '');
+    const isOwner = this.isOwner(fromId);
 
-    // STRICT SECURITY GATE: block non-owners from ANY admin callback
-    if (data.startsWith('a:') && !isOwnerTelegramId(fromId)) {
-      if (this.transport.answerCallbackQuery) {
-        await this.transport.answerCallbackQuery(
-          query.id,
-          'Доступ запрещён: управление товарами доступно только владельцу.'
-        );
-      }
+    // STRICT SECURITY GATE: admin/order/reply callbacks only for owners
+    if (/^(a|o|r):/.test(data) && !isOwner) {
+      await this.transport.answerCallbackQuery?.(query.id, 'Доступ запрещён: это действие доступно только владельцу.');
       return;
     }
 
-    if (!isOwnerTelegramId(fromId)) {
-      if (this.transport.answerCallbackQuery) {
-        await this.transport.answerCallbackQuery(query.id);
-      }
-      if (data === 'c:msg') {
-        this.clientSessions.set(fromId, { step: 'name' });
-        await this.transport.sendMessage(
-          chatId,
-          'Введите ваше настоящее имя и фамилию:',
-          this.getClientReplyKeyboard()
-        );
-      }
+    if (data.startsWith('o:')) {
+      await this.handleOrderCallback(query, data, chatId, messageId);
       return;
     }
 
-    if (this.transport.answerCallbackQuery) {
-      await this.transport.answerCallbackQuery(query.id);
-    }
+    await this.transport.answerCallbackQuery?.(query.id);
 
-    // Owner callbacks
+    if (data.startsWith('c:')) {
+      await this.handleClientCallback(data, fromId, chatId, messageId);
+      return;
+    }
+    if (data.startsWith('r:')) {
+      const clientId = Number(data.split(':')[1]);
+      if (!clientId) return;
+      this.adminSessions.set(fromId, { mode: 'reply', clientId, clientName: data.split(':')[2] || 'клиент' });
+      await this.send(chatId, '✍️ Напишите ответ — он придёт клиенту от имени бота. /cancel — отмена.');
+      return;
+    }
+    if (!data.startsWith('a:')) return;
+
     if (data === 'a:x') {
       this.adminSessions.set(fromId, { mode: 'idle' });
       await this.sendOwnerMainMenu(chatId, '↩️ Отменено.');
       return;
     }
-
     if (data === 'a:add') {
       await this.startAddWizard(chatId, fromId);
       return;
     }
-
     if (data.startsWith('a:l:')) {
-      const page = Number(data.slice(4)) || 0;
-      await this.sendOwnerProductList(chatId, page, messageId);
+      await this.sendOwnerProductList(chatId, Number(data.slice(4)) || 0, messageId);
       return;
     }
-
     if (data.startsWith('a:v:')) {
-      const parts = data.split(':');
-      const productId = parts[2];
-      const backPage = Number(parts[3]) || 0;
-      await this.sendProductCard(chatId, productId, backPage, messageId);
+      const [, , productId, page] = data.split(':');
+      await this.sendProductCard(chatId, productId, Number(page) || 0, messageId);
       return;
     }
-
     if (data.startsWith('a:s:')) {
-      const parts = data.split(':');
-      const productId = parts[2];
-      const delta = Number(parts[3]) || 0;
+      const [, , productId, deltaRaw] = data.split(':');
       const existing = this.store.getProductById(productId);
       if (!existing) {
-        await this.transport.sendMessage(chatId, '⚠️ Товар не найден.');
+        await this.send(chatId, '⚠️ Товар не найден.');
         return;
       }
-      const nextStock = Math.max(0, existing.stock + delta);
-      const updated = this.store.adjustStock(productId, { exact: nextStock }, `tg_${fromId}`);
-      if (updated.ok) {
-        await this.sendProductCard(chatId, productId, 0, messageId);
-      }
+      const nextStock = Math.max(0, existing.stock + (Number(deltaRaw) || 0));
+      const updated = await this.store.adjustStock(productId, { exact: nextStock }, `tg_${fromId}`);
+      if (updated.ok) await this.sendProductCard(chatId, productId, 0, messageId);
       return;
     }
-
     if (data.startsWith('a:f:')) {
       const productId = data.slice(4);
       const existing = this.store.getProductById(productId);
       if (existing) {
-        this.store.updateProduct(productId, { featured: !existing.featured }, `tg_${fromId}`);
+        await this.store.updateProduct(productId, { featured: !existing.featured }, `tg_${fromId}`);
         await this.sendProductCard(chatId, productId, 0, messageId);
       }
       return;
     }
-
     if (data.startsWith('a:d0:')) {
       const productId = data.slice(5);
       const existing = this.store.getProductById(productId);
@@ -879,330 +869,440 @@ export class TelegramBotEngine {
         await this.sendOwnerProductList(chatId, 0, messageId);
         return;
       }
-      const confirmMarkup: TelegramReplyMarkup = {
-        inline_keyboard: [
-          [
-            { text: '⚠️ Да, удалить товар', callback_data: `a:d1:${productId}` },
-            { text: '↩️ Отмена', callback_data: `a:v:${productId}:0` },
+      await this.sendOrEdit(
+        chatId,
+        `🗑 Удалить «${existing.name}»?\nТовар сразу исчезнет с сайта и из приложения.`,
+        {
+          inline_keyboard: [
+            [
+              { text: '⚠️ Да, удалить', callback_data: `a:d1:${productId}` },
+              { text: '↩️ Отмена', callback_data: `a:v:${productId}:0` },
+            ],
           ],
-        ],
-      };
-      const text = `🗑 Удалить товар «${existing.name}»?\nЭто действие сразу уберёт позицию с сайта.`;
-      if (messageId && this.transport.editMessageText) {
-        await this.transport.editMessageText(chatId, messageId, text, confirmMarkup);
-      } else {
-        await this.transport.sendMessage(chatId, text, confirmMarkup);
-      }
+        },
+        messageId
+      );
       return;
     }
-
     if (data.startsWith('a:d1:')) {
-      const productId = data.slice(5);
-      const res = this.store.deleteProduct(productId);
-      if (res.ok) {
-        if (messageId && this.transport.editMessageText) {
-          await this.transport.editMessageText(
-            chatId,
-            messageId,
-            `✅ Товар «${res.deleted.name}» удалён из базы и с сайта.`,
-            {
-              inline_keyboard: [[{ text: '📦 Вернуться к списку', callback_data: 'a:l:0' }]],
-            }
-          );
-        } else {
-          await this.transport.sendMessage(chatId, `✅ Товар «${res.deleted.name}» удалён.`);
-        }
-      }
+      const res = await this.store.deleteProduct(data.slice(5));
+      const text = res.ok ? `✅ «${res.deleted.name}» удалён из базы и с сайта.` : `❌ ${res.error}`;
+      await this.sendOrEdit(
+        chatId,
+        text,
+        { inline_keyboard: [[{ text: '📦 К списку', callback_data: 'a:l:0' }]] },
+        messageId
+      );
       return;
     }
-
     if (data.startsWith('a:e:')) {
-      const parts = data.split(':');
-      const code = parts[2];
-      const productId = parts[3];
-      const fieldMap: Record<
-        string,
-        { field: Extract<AdminSession, { mode: 'edit' }>['field']; prompt: string }
-      > = {
-        k: { field: 'stock', prompt: '🔢 Введите точное количество товара на складе (число >= 0):' },
-        p: { field: 'price', prompt: '💰 Введите новую цену в сомони (например: 950):' },
-        n: { field: 'name', prompt: '✏️ Введите новое название товара (2–100 символов):' },
-        z: { field: 'sizes', prompt: '📏 Введите доступные размеры через запятую:' },
-        v: { field: 'variants', prompt: '🎨 Введите описание расцветки / варианта:' },
-        d: { field: 'description', prompt: '📝 Введите новое описание товара:' },
-        i: { field: 'photo', prompt: '🖼 Отправьте новую фотографию товара прямо в этот чат:' },
+      const [, , code, productId] = data.split(':');
+      const fieldMap: Record<string, { field: EditableField; prompt: string }> = {
+        k: { field: 'stock', prompt: '🔢 Точное количество на складе:' },
+        p: { field: 'price', prompt: '💰 Новая цена в сомони:' },
+        n: { field: 'name', prompt: '✏️ Новое название (2–100 символов):' },
+        z: { field: 'sizes', prompt: '📏 Размеры через запятую:' },
+        v: { field: 'variants', prompt: '🎨 Расцветка / вариант:' },
+        d: { field: 'description', prompt: '📝 Новое описание:' },
+        i: { field: 'photo', prompt: '🖼 Отправьте новое фото товара:' },
       };
       const target = fieldMap[code];
       if (!target) return;
       this.adminSessions.set(fromId, { mode: 'edit', productId, field: target.field });
-      await this.transport.sendMessage(chatId, `${target.prompt}\n(Для отмены нажмите /cancel)`);
+      await this.send(chatId, `${target.prompt}\n(отмена — /cancel)`);
       return;
     }
-
     if (data.startsWith('a:c:')) {
-      const catIdx = Number(data.slice(4));
-      const category = ORDERED_CATEGORIES[catIdx];
+      const category = ORDERED_CATEGORIES[Number(data.slice(4))];
       const session = this.adminSessions.get(fromId);
       if (!category || !session || session.mode !== 'add') return;
       session.draft.category = category;
       session.step = 'name';
-      await this.transport.sendMessage(
-        chatId,
-        `Категория: ${CATEGORY_LABELS_RU[category]}\n\nШаг 2/7: Введите название товара (например: Борцовки Nike Inflict Red):`
-      );
+      await this.send(chatId, `Категория: ${CATEGORY_LABELS_RU[category]}\n\nШаг 2/7: название товара:`);
       return;
     }
-
     if (data.startsWith('a:skip:')) {
       const kind = data.slice(7);
       const session = this.adminSessions.get(fromId);
       if (!session || session.mode !== 'add') return;
-
       if (kind === 'sz' && session.step === 'sizes') {
         session.draft.sizes = 'S, M, L, XL';
         session.step = 'variants';
-        await this.transport.sendMessage(
-          chatId,
-          'Размеры: S, M, L, XL\n\nШаг 6/7: Укажите расцветку или особенность модели:',
-          {
-            inline_keyboard: [[{ text: '⏭ Пропустить (Стандарт)', callback_data: 'a:skip:var' }]],
-          }
-        );
       } else if (kind === 'var' && session.step === 'variants') {
         session.draft.variants = 'Фирменная серия UsmonovTeam';
         session.step = 'description';
-        await this.transport.sendMessage(
-          chatId,
-          'Шаг 7/7 (текст): Введите короткое описание товара для покупателей:',
-          {
-            inline_keyboard: [[{ text: '⏭ Стандартное описание', callback_data: 'a:skip:desc' }]],
-          }
-        );
       } else if (kind === 'desc' && session.step === 'description') {
         session.draft.description =
-          'Оригинальная борцовская экипировка UsmonovTeam для ежедневных тренировок и соревнований.';
+          'Оригинальная борцовская экипировка UsmonovTeam для тренировок и соревнований.';
         session.step = 'photo';
-        await this.transport.sendMessage(
-          chatId,
-          '📸 Финальный шаг: Отправьте фотографию товара прямо в этот чат (как обычное фото) — товар сразу появится на сайте!',
-          {
-            inline_keyboard: [[{ text: '⏭ Сохранить без нового фото', callback_data: 'a:skip:img' }]],
-          }
-        );
       } else if (kind === 'img' && session.step === 'photo') {
-        const defaultVisual =
-          session.draft.category === 'Apparel' ? 'studio_rashguard' : 'studio_wraps';
-        await this.finalizeAddProduct(fromId, chatId, session.draft, defaultVisual);
+        const visual = session.draft.category === 'Apparel' ? 'studio_rashguard' : 'studio_wraps';
+        await this.finalizeAddProduct(fromId, chatId, session.draft, visual);
+        return;
+      } else {
+        return;
       }
+      await this.askNextAddStep(chatId, session.step);
     }
   }
 
-  // =========================================================================
-  // CLIENT FLOW (All non-owner Telegram users)
-  // =========================================================================
-
-  private async handleClientMessage(
-    msg: TelegramMessage,
-    clientId: number,
-    chatId: number
+  private async handleOrderCallback(
+    query: TelegramCallbackQuery,
+    data: string,
+    chatId: number,
+    messageId?: number
   ): Promise<void> {
-    const text = (msg.text || '').trim();
-    let session = this.clientSessions.get(clientId) || { step: 'idle' };
-
-    // Handle Telegram Contact Share when user taps "Отправить мой номер"
-    if (msg.contact) {
-      if (session.step !== 'phone') {
-        session = {
-          step: 'phone',
-          name:
-            session.name ||
-            [msg.contact.first_name, msg.contact.last_name].filter(Boolean).join(' ') ||
-            msg.from?.first_name ||
-            'Клиент',
-        };
-      }
-      const phoneCheck = validateClientTelegramPhone(msg.contact.phone_number, true);
-      if (!phoneCheck.valid || !phoneCheck.formatted) {
-        await this.transport.sendMessage(
-          chatId,
-          `⚠️ ${phoneCheck.error || 'Некорректный номер.'}`,
-          this.getClientPhoneMarkup()
-        );
-        return;
-      }
-      session.phoneFormatted = phoneCheck.formatted;
-      if (session.draftMessage) {
-        await this.dispatchClientMessageToOwner(clientId, chatId, msg.from, session, session.draftMessage);
-        return;
-      }
-      session.step = 'message';
-      this.clientSessions.set(clientId, session);
-      await this.transport.sendMessage(
-        chatId,
-        `✅ Номер ${phoneCheck.formatted} принят!\n\nШаг 3/3: Напишите ваш вопрос или сообщение для владельца зала (${CLUB_CONTACT.ownerName}):`,
-        this.getClientReplyKeyboard()
-      );
+    if (!this.orders) {
+      await this.transport.answerCallbackQuery?.(query.id, 'Модуль заказов не подключён.');
       return;
     }
-
-    if (text === '/cancel' || text === '❌ Отмена') {
-      this.clientSessions.set(clientId, { step: 'idle' });
-      await this.transport.sendMessage(
-        chatId,
-        '↩️ Отменено. Нажмите «✉️ Написать владельцу», когда будете готовы отправить сообщение.',
-        this.getClientReplyKeyboard()
-      );
+    const [, action, id] = data.split(':');
+    const order = await this.orders.getOrder(id);
+    if (!order) {
+      await this.transport.answerCallbackQuery?.(query.id, 'Заказ не найден.');
       return;
     }
+    let updated: StoredOrder | null;
+    if (action === 'block') {
+      updated = await this.orders.setStatus(id, 'cancelled');
+      await this.auth?.block(
+        { phoneDigits: order.customerSub, telegramId: order.telegramId },
+        `Фейковый заказ ${order.number}`
+      );
+    } else if (['confirmed', 'shipped', 'completed', 'cancelled'].includes(action)) {
+      updated = await this.orders.setStatus(id, action as OrderStatus);
+    } else {
+      return;
+    }
+    await this.transport.answerCallbackQuery?.(
+      query.id,
+      action === 'block' ? '🚫 Заказ отменён, номер заблокирован.' : undefined
+    );
+    if (!updated) return;
+    const suffix = action === 'block' ? '\n\n🚫 Номер заблокирован (разблокировать: /unblock номер)' : '';
+    await this.sendOrEdit(
+      chatId,
+      formatOrderForOwner(id, updated) + suffix,
+      this.orderActionMarkup(id, updated.status),
+      messageId
+    );
+  }
 
-    // Never expose admin commands to non-owners
-    if (text === '/admin' || text === '/add' || text === '/list') {
-      this.clientSessions.set(clientId, { step: 'idle' });
-      await this.transport.sendMessage(
-        chatId,
+  // ===========================================================================
+  // CLIENT FLOW (everyone who is not the owner)
+  // ===========================================================================
+
+  private getClientReplyKeyboard(): TelegramReplyMarkup {
+    return {
+      keyboard: [
+        [{ text: CLIENT_BTN.catalog }, { text: CLIENT_BTN.site }],
+        [{ text: CLIENT_BTN.message }, { text: CLIENT_BTN.orders }],
+        [{ text: CLIENT_BTN.info }],
+      ],
+      resize_keyboard: true,
+      is_persistent: true,
+    };
+  }
+
+  private getClientPhoneMarkup(): TelegramReplyMarkup {
+    return {
+      keyboard: [[{ text: '📱 Поделиться номером', request_contact: true }], [{ text: CLIENT_BTN.cancel }]],
+      resize_keyboard: true,
+      one_time_keyboard: true,
+    };
+  }
+
+  private async sendClientWelcome(chatId: number, firstName?: string): Promise<void> {
+    const site = this.siteButton('🌐 Открыть магазин');
+    await this.send(
+      chatId,
+      [
+        `🤼 Салом${firstName ? `, ${firstName}` : ''}! Это бот зала вольной борьбы UsmonovTeam (Худжанд).`,
+        ``,
+        `Здесь вы можете:`,
+        `🛍 посмотреть экипировку и цены`,
+        `🌐 открыть сайт и оформить заказ`,
+        `✉️ написать владельцу — ${CLUB_CONTACT.ownerName}`,
+        `📦 следить за своими заказами`,
+      ].join('\n'),
+      this.getClientReplyKeyboard()
+    );
+    if (site) {
+      await this.send(chatId, 'Магазин открывается прямо внутри Telegram 👇', { inline_keyboard: [[site]] });
+    }
+  }
+
+  private async sendClientCatalog(chatId: number, page = 0, editMessageId?: number): Promise<void> {
+    const products = this.store.listProducts().filter((p) => p.stock > 0);
+    if (products.length === 0) {
+      await this.send(chatId, 'Сейчас каталог обновляется. Загляните чуть позже 🙏');
+      return;
+    }
+    const totalPages = Math.max(1, Math.ceil(products.length / CLIENT_PAGE));
+    const safePage = Math.max(0, Math.min(page, totalPages - 1));
+    const rows: TelegramInlineButton[][] = products
+      .slice(safePage * CLIENT_PAGE, (safePage + 1) * CLIENT_PAGE)
+      .map((p) => [
+        { text: `${p.name.length > 30 ? `${p.name.slice(0, 29)}…` : p.name} — ${p.price} с.`, callback_data: `c:p:${p.id}` },
+      ]);
+    const nav: TelegramInlineButton[] = [];
+    if (safePage > 0) nav.push({ text: '⬅️', callback_data: `c:cat:${safePage - 1}` });
+    nav.push({ text: `${safePage + 1}/${totalPages}`, callback_data: `c:cat:${safePage}` });
+    if (safePage < totalPages - 1) nav.push({ text: '➡️', callback_data: `c:cat:${safePage + 1}` });
+    rows.push(nav);
+    await this.sendOrEdit(chatId, `🛍 Экипировка в наличии (${products.length}):`, { inline_keyboard: rows }, editMessageId);
+  }
+
+  private async sendClientProduct(chatId: number, productId: string): Promise<void> {
+    const p = this.store.getProductById(productId);
+    if (!p) {
+      await this.send(chatId, 'Этот товар уже недоступен.');
+      return;
+    }
+    const caption = [
+      `${p.name}`,
+      `💰 ${formatCurrency(p.price)}  ·  ${p.stock > 0 ? `в наличии ${p.stock} шт.` : 'нет в наличии'}`,
+      `📏 Размеры: ${p.sizes}`,
+      ``,
+      p.description,
+    ].join('\n');
+    const orderBtn = this.siteButton('🛒 Заказать', `/?product=${encodeURIComponent(p.id)}`);
+    const markup: TelegramReplyMarkup = {
+      inline_keyboard: [
+        ...(orderBtn ? [[orderBtn]] : []),
         [
-          `👋 Салом! Вы находитесь в боте зала вольной борьбы UsmonovTeam (г. Худжанд).`,
-          `Управление каталогом доступно только владельцу зала.`,
-          ``,
-          `Чтобы задать вопрос тренеру ${CLUB_CONTACT.ownerName}, нажмите «✉️ Написать владельцу».`,
-        ].join('\n'),
-        this.getClientReplyKeyboard()
+          { text: '✉️ Спросить владельца', callback_data: 'c:msg' },
+          { text: '⬅️ Каталог', callback_data: 'c:cat:0' },
+        ],
+      ],
+    };
+    const photo = absoluteImageUrl(p.imageKey, this.appUrl);
+    if (photo && this.transport.sendPhoto) {
+      const sent = await this.transport.sendPhoto(chatId, photo, caption.slice(0, 1000), markup).catch(() => false);
+      if (sent) return;
+    }
+    await this.send(chatId, caption, markup);
+  }
+
+  private async sendClientOrders(chatId: number, clientId: number): Promise<void> {
+    const list = this.orders ? await this.orders.listByTelegram(clientId) : [];
+    if (list.length === 0) {
+      const site = this.siteButton('🛍 Перейти в магазин');
+      await this.send(
+        chatId,
+        'У вас пока нет заказов. Войдите на сайте «через Telegram», чтобы заказы и статусы появились здесь.',
+        site ? { inline_keyboard: [[site]] } : undefined
       );
       return;
     }
+    await this.send(
+      chatId,
+      [
+        '📦 Ваши заказы:',
+        '',
+        ...list.slice(0, 10).map((o) => `${o.number} · ${formatCurrency(o.total)} · ${ORDER_STATUS_LABELS[o.status]}`),
+      ].join('\n')
+    );
+  }
 
-    if (text === '/start' || text === '/help') {
-      this.clientSessions.set(clientId, { step: 'name' });
-      const lines = [
-        `🤼 Салом! Это официальный бот зала вольной борьбы и экипировки UsmonovTeam (Худжанд).`,
-        `Владелец и тренер: ${CLUB_CONTACT.ownerName} · ${CLUB_CONTACT.phoneFormatted}`,
-        ``,
-        `Чтобы отправить сообщение напрямую владельцу, введите ваше настоящее имя и фамилию (Шаг 1/3):`,
-      ];
-      await this.transport.sendMessage(chatId, lines.join('\n'), this.getClientReplyKeyboard());
-      return;
-    }
-
-    if (text === '📅 График и контакты') {
-      const info = [
-        `🤼 Зал вольной борьбы UsmonovTeam — г. Худжанд`,
+  private async sendClientInfo(chatId: number): Promise<void> {
+    await this.send(
+      chatId,
+      [
+        `🤼 UsmonovTeam — зал вольной борьбы, г. Худжанд`,
         `Тренер и владелец: ${CLUB_CONTACT.ownerName}`,
-        `📞 Телефон: ${CLUB_CONTACT.phoneFormatted}`,
+        `📞 ${CLUB_CONTACT.phoneFormatted}`,
         ``,
-        `📅 График тренировок:`,
-        `• Пн, Ср, Пт:`,
-        `  1 смена: 16:00–17:30`,
-        `  2 смена: 17:30–19:30`,
-        `  3 смена: 19:30–21:00`,
-        `• Суббота (Шн): Кросс`,
-        this.appUrl ? `\n🌐 Сайт и экипировка: ${this.appUrl}` : '',
+        `📅 Тренировки`,
+        `Пн, Ср, Пт: 16:00–17:30 · 17:30–19:30 · 19:30–21:00`,
+        `Суббота: кросс`,
+        this.appUrl ? `\n🌐 ${this.appUrl}` : '',
       ]
         .filter(Boolean)
-        .join('\n');
-      await this.transport.sendMessage(chatId, info, this.getClientReplyKeyboard());
+        .join('\n'),
+      this.getClientReplyKeyboard()
+    );
+  }
+
+  private async startClientMessage(chatId: number, clientId: number): Promise<void> {
+    const prev = this.clientSessions.get(clientId);
+    if (prev?.name && prev.phoneFormatted) {
+      this.clientSessions.set(clientId, { ...prev, step: 'message' });
+      await this.send(chatId, `✍️ ${prev.name}, напишите ваше сообщение владельцу:`, this.getClientReplyKeyboard());
       return;
     }
+    this.clientSessions.set(clientId, { step: 'name', draftMessage: prev?.draftMessage });
+    await this.send(chatId, 'Шаг 1/3: как вас зовут? (имя и фамилия)', { remove_keyboard: true });
+  }
 
-    if (text === '✉️ Написать владельцу' || text === '/message') {
-      this.clientSessions.set(clientId, { step: 'name' });
-      await this.transport.sendMessage(
-        chatId,
-        'Шаг 1/3: Введите ваше настоящее имя и фамилию (например: Рустам Каримов):',
-        this.getClientReplyKeyboard()
-      );
-      return;
-    }
+  private async handleClientCallback(data: string, clientId: number, chatId: number, messageId?: number) {
+    if (data === 'c:msg') return this.startClientMessage(chatId, clientId);
+    if (data.startsWith('c:cat:')) return this.sendClientCatalog(chatId, Number(data.slice(6)) || 0, messageId);
+    if (data.startsWith('c:p:')) return this.sendClientProduct(chatId, data.slice(4));
+  }
 
-    // Step 1: Collect Real Name
-    if (session.step === 'name') {
-      const nameCheck = validateHumanName(text);
-      if (!nameCheck.valid || !nameCheck.normalized) {
-        await this.transport.sendMessage(
-          chatId,
-          `⚠️ ${nameCheck.error || 'Введите настоящее имя (только буквы).'}`
-        );
+  private async handleClientMessage(msg: TelegramMessage, clientId: number, chatId: number): Promise<void> {
+    const text = (msg.text || '').trim();
+    const session: ClientSession = this.clientSessions.get(clientId) || { step: 'idle' };
+
+    // Phone sign-in for the website/app: /start login_<token>
+    if (text.startsWith('/start login_')) {
+      const token = text.slice('/start login_'.length).trim();
+      if (!this.auth || !this.auth.getTelegramLogin(token)) {
+        await this.send(chatId, '⏳ Ссылка для входа устарела. Нажмите «Войти через Telegram» на сайте ещё раз.', this.getClientReplyKeyboard());
         return;
       }
-      session.name = nameCheck.normalized;
-      session.step = 'phone';
-      this.clientSessions.set(clientId, session);
-      await this.transport.sendMessage(
+      this.clientSessions.set(clientId, { ...session, step: 'login', loginToken: token });
+      await this.send(
         chatId,
-        `Приятно познакомиться, ${nameCheck.normalized}!\n\nШаг 2/3: Отправьте ваш номер телефона (нажмите кнопку «📱 Отправить мой номер» ниже или введите вручную в формате +992 92 XXX-XX-XX):`,
+        '🔐 Подтверждение номера для сайта UsmonovTeam\n\nНажмите кнопку «📱 Поделиться номером» ниже — Telegram передаст ваш настоящий номер. Вводить вручную не нужно.',
         this.getClientPhoneMarkup()
       );
       return;
     }
 
-    // Step 2: Collect Phone Number
-    if (session.step === 'phone') {
-      const phoneCheck = validateClientTelegramPhone(text, false);
-      if (!phoneCheck.valid || !phoneCheck.formatted) {
-        await this.transport.sendMessage(
-          chatId,
-          `⚠️ ${phoneCheck.error || 'Укажите действующий номер.'}`,
-          this.getClientPhoneMarkup()
-        );
-        return;
-      }
-      session.phoneFormatted = phoneCheck.formatted;
-      if (session.draftMessage) {
-        await this.dispatchClientMessageToOwner(clientId, chatId, msg.from, session, session.draftMessage);
-        return;
-      }
-      session.step = 'message';
-      this.clientSessions.set(clientId, session);
-      await this.transport.sendMessage(
+    if (msg.contact) {
+      await this.handleClientContact(msg, clientId, chatId, session);
+      return;
+    }
+
+    if (text === '/cancel' || text === CLIENT_BTN.cancel) {
+      this.clientSessions.set(clientId, { step: 'idle', name: session.name, phoneFormatted: session.phoneFormatted });
+      await this.send(chatId, '↩️ Отменено.', this.getClientReplyKeyboard());
+      return;
+    }
+    if (text === '/start' || text === '/help' || text === '/menu') {
+      this.clientSessions.set(clientId, { step: 'idle', name: session.name, phoneFormatted: session.phoneFormatted });
+      await this.sendClientWelcome(chatId, msg.from?.first_name);
+      return;
+    }
+    if (['/admin', '/add', '/list', '/orders_admin'].includes(text)) {
+      await this.send(chatId, 'Управление магазином доступно только владельцу.', this.getClientReplyKeyboard());
+      return;
+    }
+    if (text === CLIENT_BTN.catalog || text === '/catalog') return this.sendClientCatalog(chatId, 0);
+    if (text === CLIENT_BTN.info || text === '/contacts') return this.sendClientInfo(chatId);
+    if (text === CLIENT_BTN.orders || text === '/myorders') return this.sendClientOrders(chatId, clientId);
+    if (text === CLIENT_BTN.site || text === '/site') {
+      const btn = this.siteButton();
+      await this.send(
         chatId,
-        `✅ Номер ${phoneCheck.formatted} подтверждён!\n\nШаг 3/3: Напишите ваше сообщение или вопрос для владельца (${CLUB_CONTACT.ownerName}):`,
-        this.getClientReplyKeyboard()
+        this.appUrl ? `🌐 ${this.appUrl}` : 'Сайт скоро будет доступен.',
+        btn ? { inline_keyboard: [[btn]] } : this.getClientReplyKeyboard()
+      );
+      return;
+    }
+    if (text === CLIENT_BTN.message || text === '/message') return this.startClientMessage(chatId, clientId);
+
+    if (session.step === 'login') {
+      await this.send(chatId, 'Нажмите кнопку «📱 Поделиться номером» ниже 👇', this.getClientPhoneMarkup());
+      return;
+    }
+
+    if (session.step === 'name') {
+      const nameCheck = validateHumanName(text);
+      if (!nameCheck.valid || !nameCheck.normalized) {
+        await this.send(chatId, `⚠️ ${nameCheck.error || 'Введите настоящее имя.'}`);
+        return;
+      }
+      this.clientSessions.set(clientId, { ...session, name: nameCheck.normalized, step: 'phone' });
+      await this.send(
+        chatId,
+        `Приятно познакомиться, ${nameCheck.normalized}!\n\nШаг 2/3: нажмите «📱 Поделиться номером» — так владелец сможет вам перезвонить.`,
+        this.getClientPhoneMarkup()
       );
       return;
     }
 
-    // Step 3: Collect Message and forward to Owner ID 979409624
+    if (session.step === 'phone') {
+      // Anti-prank: only a contact shared via the Telegram button is accepted (it proves ownership)
+      await this.send(
+        chatId,
+        '🔒 Для защиты от фейков номер принимается только кнопкой «📱 Поделиться номером».',
+        this.getClientPhoneMarkup()
+      );
+      return;
+    }
+
     if (session.step === 'message') {
-      if (text.length < 3 || text.length > 600) {
-        await this.transport.sendMessage(
-          chatId,
-          'Напишите сообщение длиной от 3 до 600 символов:'
-        );
+      if (text.length < 3 || text.length > 1000) {
+        await this.send(chatId, 'Сообщение — от 3 до 1000 символов:');
         return;
       }
       await this.dispatchClientMessageToOwner(clientId, chatId, msg.from, session, text);
       return;
     }
 
-    // Idle state: if user immediately typed a question, save it as draftMessage & ask Name + Phone
+    // Idle: user typed a question straight away — keep it as a draft and introduce themselves
     if (text.length >= 3 && !text.startsWith('/')) {
-      this.clientSessions.set(clientId, {
-        step: 'name',
-        draftMessage: text.slice(0, 600),
-      });
-      await this.transport.sendMessage(
+      if (session.name && session.phoneFormatted) {
+        await this.dispatchClientMessageToOwner(clientId, chatId, msg.from, session, text.slice(0, 1000));
+        return;
+      }
+      this.clientSessions.set(clientId, { step: 'name', draftMessage: text.slice(0, 1000) });
+      await this.send(
         chatId,
-        `📝 Ваше сообщение сохранено. Чтобы передать его владельцу (${CLUB_CONTACT.ownerName}), представьтесь:\n\nШаг 1/2: Введите ваше настоящее имя и фамилию:`,
+        `📝 Сообщение сохранено. Чтобы передать его владельцу, представьтесь.\n\nКак вас зовут? (имя и фамилия)`,
+        { remove_keyboard: true }
+      );
+      return;
+    }
+
+    await this.sendClientWelcome(chatId, msg.from?.first_name);
+  }
+
+  private async handleClientContact(
+    msg: TelegramMessage,
+    clientId: number,
+    chatId: number,
+    session: ClientSession
+  ): Promise<void> {
+    const contact = msg.contact!;
+    if (!contact.user_id || contact.user_id !== clientId) {
+      await this.send(chatId, '⚠️ Отправьте СВОЙ номер кнопкой «📱 Поделиться номером», а не чужой контакт.', this.getClientPhoneMarkup());
+      return;
+    }
+
+    if (session.step === 'login' && session.loginToken && this.auth) {
+      const res = await this.auth.completeTelegramLogin(session.loginToken, contact, clientId);
+      this.clientSessions.set(clientId, {
+        step: 'idle',
+        name: res.ok ? res.name : session.name,
+        phoneFormatted: res.ok ? res.phone : session.phoneFormatted,
+      });
+      if (!res.ok) {
+        await this.send(chatId, `❌ ${res.error}`, this.getClientReplyKeyboard());
+        return;
+      }
+      await this.send(
+        chatId,
+        `✅ Номер ${res.phone} подтверждён!\n\nВернитесь на сайт или в приложение — вход выполнится автоматически. Статусы заказов будут приходить сюда.`,
         this.getClientReplyKeyboard()
       );
       return;
     }
 
-    await this.transport.sendMessage(
+    const phoneCheck = validateClientTelegramPhone(contact.phone_number, true);
+    if (!phoneCheck.valid || !phoneCheck.formatted) {
+      await this.send(chatId, `⚠️ ${phoneCheck.error || 'Некорректный номер.'}`, this.getClientPhoneMarkup());
+      return;
+    }
+    const name =
+      session.name ||
+      validateHumanName([contact.first_name, contact.last_name].filter(Boolean).join(' ')).normalized ||
+      msg.from?.first_name ||
+      'Клиент';
+    const next: ClientSession = { ...session, name, phoneFormatted: phoneCheck.formatted, step: 'message' };
+    this.clientSessions.set(clientId, next);
+    if (session.draftMessage) {
+      await this.dispatchClientMessageToOwner(clientId, chatId, msg.from, next, session.draftMessage);
+      return;
+    }
+    await this.send(
       chatId,
-      `Нажмите «✉️ Написать владельцу», чтобы отправить сообщение ${CLUB_CONTACT.ownerName}.`,
+      `✅ Номер ${phoneCheck.formatted} подтверждён.\n\nШаг 3/3: напишите сообщение для владельца:`,
       this.getClientReplyKeyboard()
     );
-  }
-
-  private getClientPhoneMarkup(): TelegramReplyMarkup {
-    return {
-      keyboard: [
-        [{ text: '📱 Отправить мой номер', request_contact: true }],
-        [{ text: '❌ Отмена' }],
-      ],
-      resize_keyboard: true,
-      one_time_keyboard: true,
-    };
   }
 
   private async dispatchClientMessageToOwner(
@@ -1212,46 +1312,58 @@ export class TelegramBotEngine {
     session: ClientSession,
     messageText: string
   ): Promise<void> {
-    const now = Date.now();
-    if (session.lastSentAt && now - session.lastSentAt < 15000) {
-      await this.transport.sendMessage(
-        clientChatId,
-        '⏳ Анти-спам защита: подождите 15 секунд перед следующим сообщением.'
-      );
+    const digits = (session.phoneFormatted || '').replace(/\D/g, '');
+    if (this.auth && (await this.auth.isBlocked(digits, clientId))) {
+      await this.send(clientChatId, 'Отправка сообщений ограничена владельцем.');
+      return;
+    }
+    if (!this.messageBurst.hit(String(clientId)) || !this.messageDaily.hit(String(clientId))) {
+      await this.send(clientChatId, '⏳ Анти-спам: подождите немного перед следующим сообщением.');
       return;
     }
 
-    const senderName = session.name || 'Клиент';
-    const verifiedPhone = session.phoneFormatted || 'Не указан';
-    const usernameNote = fromUser?.username ? ` (@${fromUser.username})` : '';
-    const formatted = buildTelegramDirectMessage({
-      messageId: `msg_${now}`,
-      senderName: `${senderName}${usernameNote}`,
-      verifiedPhone,
-      topic: 'Обращение через Telegram-бот',
-      messageBody: messageText,
-    });
-
-    const ownerMessage = `${formatted.botText}\n🆔 Telegram ID: ${clientId}`;
-    await this.transport.sendMessage(CLUB_CONTACT.ownerChatId, ownerMessage);
-
-    this.clientSessions.set(clientId, {
-      step: 'idle',
-      name: session.name,
-      phoneFormatted: session.phoneFormatted,
-      lastSentAt: now,
-    });
-
-    await this.transport.sendMessage(
-      clientChatId,
+    const name = session.name || 'Клиент';
+    const phone = session.phoneFormatted || 'не указан';
+    const username = fromUser?.username ? `@${fromUser.username}` : '';
+    await this.sendToOwners(
       [
-        `✅ Ваше сообщение отправлено напрямую владельцу (${CLUB_CONTACT.ownerName})!`,
-        `👤 Имя: ${senderName}`,
-        `📱 Телефон: ${verifiedPhone}`,
+        `✉️ Сообщение от клиента`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `👤 ${name} ${username}`.trim(),
+        `📱 ${phone} ✓ (Telegram)`,
         ``,
-        `Если нужно написать ещё раз, нажмите «✉️ Написать владельцу».`,
+        messageText,
       ].join('\n'),
+      {
+        inline_keyboard: [
+          [{ text: '↩️ Ответить', callback_data: `r:${clientId}:${name.split(' ')[0].slice(0, 20)}` }],
+        ],
+      }
+    );
+
+    this.clientSessions.set(clientId, { step: 'idle', name: session.name, phoneFormatted: session.phoneFormatted });
+    await this.send(
+      clientChatId,
+      `✅ Отправлено владельцу (${CLUB_CONTACT.ownerName}). Ответ придёт сюда или на номер ${phone}.`,
       this.getClientReplyKeyboard()
+    );
+  }
+
+  /** Website/app messages (verified session) forwarded to the owner. */
+  async forwardWebsiteMessage(params: { name: string; phone: string; topic: string; body: string; telegramId?: number }) {
+    await this.sendToOwners(
+      [
+        `✉️ Сообщение с сайта`,
+        `━━━━━━━━━━━━━━━━━━━━`,
+        `👤 ${params.name}`,
+        `📱 ${params.phone} ✓`,
+        `📌 ${params.topic}`,
+        ``,
+        params.body,
+      ].join('\n'),
+      params.telegramId
+        ? { inline_keyboard: [[{ text: '↩️ Ответить в Telegram', callback_data: `r:${params.telegramId}:${params.name.split(' ')[0].slice(0, 20)}` }]] }
+        : undefined
     );
   }
 }

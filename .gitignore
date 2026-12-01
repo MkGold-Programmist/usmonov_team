@@ -6,3 +6,23 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Runtime data (server)
+data/orders.json
+data/blocklist.json
+data/.session_secret
+data/*.tmp
+uploads/
+dev-dist/
+
+# Native build outputs / signing
+android/app/release/
+*.keystore
+*.jks
+android/keystore.properties
+ios/App/Pods/
+ios/App/output/
+
+# Local build outputs
+release/
+android/local.properties

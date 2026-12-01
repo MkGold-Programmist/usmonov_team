@@ -1,327 +1,372 @@
 export type AppLanguage = 'ru' | 'tj' | 'en';
 
-export interface TranslationStrings {
-  navHome: string;
-  navCourses: string;
-  navShop: string;
-  navAccount: string;
-  bagButton: string;
-  heroKicker: string;
-  heroTitle: string;
-  heroSubtitle: string;
-  heroCtaCourses: string;
-  heroCtaShop: string;
-  stat1Title: string;
-  stat1Sub: string;
-  stat2Title: string;
-  stat2Sub: string;
-  stat3Title: string;
-  stat3Sub: string;
-  stat4Title: string;
-  stat4Sub: string;
-  coursesSectionKicker: string;
-  coursesSectionTitle: string;
-  coursesInfoOnlyNotice: string;
-  viewCourseDetails: string;
-  courseModalSchedule: string;
-  courseModalCoach: string;
-  courseModalLevel: string;
-  courseModalMonthlyFee: string;
-  courseModalVisitInfo: string;
-  shopSectionKicker: string;
-  shopSectionTitle: string;
-  viewAllShop: string;
-  searchPlaceholder: string;
-  allCategories: string;
-  inStock: string;
-  outOfStock: string;
-  addToBag: string;
-  backToShop: string;
-  selectSize: string;
-  similarProducts: string;
-  perMonth: string;
-  negotiablePrice: string;
-  coachTitle: string;
-  coachCtaTelegram: string;
-  cityLabel: string;
-  accountTitle: string;
-  accountSubtitle: string;
-  signInGoogle: string;
-  signOut: string;
-  saveProfile: string;
-  profileSaved: string;
-  athleteName: string;
-  phoneNumberLabel: string;
-  weightClass: string;
-  experienceLevel: string;
-  deliveryAddress: string;
-  orderHistory: string;
-  noOrders: string;
-  cartTitle: string;
-  cartEmpty: string;
-  cartSubtotal: string;
-  cartDiscount: string;
-  cartShipping: string;
-  cartFree: string;
-  cartTotal: string;
-  placeOrder: string;
-  close: string;
-  botTitle: string;
-  botSubtitle: string;
-  verifyPhoneTitle: string;
-  verifyPhoneNotice: string;
-  sendOtpButton: string;
-  confirmOtpButton: string;
-  phoneVerifiedBadge: string;
-  phoneUnverifiedBadge: string;
-  openInTelegramButton: string;
+const ru = {
+  navHome: 'Главная',
+  navGym: 'Зал',
+  navShop: 'Магазин',
+  navProfile: 'Профиль',
+  cart: 'Корзина',
+  city: 'Худжанд',
+
+  heroTitle: 'Вольная борьба в Худжанде',
+  heroLead: 'Зал UsmonovTeam и тренер Аъзам Усмонов. Тренировки для детей, юношей и взрослых — три смены в Пн, Ср, Пт и кросс по субботам.',
+  heroCtaGym: 'Расписание',
+  heroCtaShop: 'Экипировка',
+  soundOn: 'Включить звук',
+  soundOff: 'Выключить звук',
+
+  scheduleTitle: 'Расписание',
+  scheduleDays: 'Пн, Ср, Пт',
+  shift1: 'Младшие и юноши',
+  shift2: 'Основной состав',
+  shift3: 'Старшие и мастера',
+  saturday: 'Суббота',
+  cross: 'Кросс',
+  coach: 'Тренер',
+  coachName: 'Аъзам Усмонов',
+  price: 'Стоимость',
+  negotiable: 'Договорная',
+  signUpCall: 'Позвонить',
+  signUpTelegram: 'Записаться в Telegram',
+  gymTitle: 'Зал вольной борьбы',
+  gymLead: 'Первый специализированный зал вольной борьбы в Худжанде. Ковёр по стандартам UWW, группы по возрасту и уровню.',
+  programTitle: 'Чем занимаемся',
+  program1: 'Техника, стойка и проходы в ноги',
+  program2: 'Акробатика и гибкость',
+  program3: 'Учебные и соревновательные схватки',
+  program4: 'Общая физическая подготовка и кросс',
+
+  featured: 'Популярная экипировка',
+  seeAll: 'Весь каталог',
+  shopTitle: 'Экипировка',
+  search: 'Поиск по каталогу',
+  all: 'Всё',
+  sortFeatured: 'Популярные',
+  sortPriceAsc: 'Сначала дешевле',
+  sortPriceDesc: 'Сначала дороже',
+  inStock: 'В наличии',
+  fewLeft: 'Осталось {n} шт.',
+  outOfStock: 'Нет в наличии',
+  addToCart: 'В корзину',
+  added: 'Добавлено',
+  back: 'Назад',
+  size: 'Размер',
+  quantity: 'Количество',
+  similar: 'Похожие товары',
+  share: 'Поделиться',
+  copied: 'Ссылка скопирована',
+  nothingFound: 'Ничего не нашлось. Попробуйте другой запрос.',
+
+  cartEmpty: 'В корзине пока пусто',
+  cartEmptyHint: 'Добавьте экипировку из каталога.',
+  goShopping: 'Перейти в магазин',
+  subtotal: 'Товары',
+  shipping: 'Доставка',
+  shippingFreeFrom: 'Бесплатно от 500 с.',
+  free: 'Бесплатно',
+  total: 'Итого',
+  checkoutTitle: 'Оформление',
+  yourName: 'Имя и фамилия',
+  delivery: 'Доставка по Худжанду',
+  pickup: 'Самовывоз из зала',
+  address: 'Адрес: улица, дом, ориентир',
+  comment: 'Комментарий (необязательно)',
+  placeOrder: 'Оформить заказ',
+  placing: 'Отправляем…',
+  loginToOrder: 'Войдите по номеру, чтобы оформить заказ',
+  orderPlaced: 'Заказ {n} принят',
+  orderPlacedHint: 'Владелец получил заказ и свяжется с вами по номеру {p}.',
+  orderPlacedTg: 'Статусы заказа будут приходить в Telegram.',
+  continueShopping: 'Продолжить покупки',
+  removeOutOfStock: 'Уберите товары, которых нет в наличии.',
+  remove: 'Удалить',
+
+  loginTitle: 'Вход по номеру телефона',
+  loginLead: 'Номер нужен, чтобы владелец мог связаться с вами. Мы подтверждаем его, чтобы защитить магазин от фейковых заказов.',
+  loginViaTelegram: 'Подтвердить через Telegram',
+  loginViaTelegramHint: 'Бесплатно. Откроется бот — нажмите «Поделиться номером».',
+  loginViaSms: 'Получить SMS-код',
+  phone: 'Номер телефона',
+  smsCode: 'Код из SMS',
+  confirm: 'Подтвердить',
+  waitingTelegram: 'Ждём подтверждения в Telegram…',
+  openTelegramAgain: 'Открыть Telegram ещё раз',
+  loginExpired: 'Время на подтверждение истекло. Попробуйте ещё раз.',
+  or: 'или',
+  logout: 'Выйти',
+  loggedInAs: 'Вы вошли как',
+  verified: 'Номер подтверждён',
+
+  profileTitle: 'Профиль',
+  myOrders: 'Мои заказы',
+  noOrders: 'Заказов пока нет.',
+  status_new: 'Новый',
+  status_confirmed: 'Подтверждён',
+  status_shipped: 'В доставке',
+  status_completed: 'Выполнен',
+  status_cancelled: 'Отменён',
+
+  contactTitle: 'Связаться с владельцем',
+  contactLead: 'Вопросы о записи, экипировке или заказе — сообщение придёт Аъзаму Усмонову в Telegram.',
+  messagePlaceholder: 'Ваш вопрос',
+  sendMessage: 'Отправить',
+  messageSent: 'Сообщение отправлено. Ответ придёт в Telegram или звонком.',
+  openBot: 'Открыть бота',
+  call: 'Позвонить',
+  installApp: 'Установить приложение',
+  close: 'Закрыть',
+  offline: 'Нет сети — показан сохранённый каталог',
+  errorNetwork: 'Сервер недоступен. Проверьте интернет и попробуйте ещё раз.',
+};
+
+export type TranslationStrings = typeof ru;
+
+const tj: TranslationStrings = {
+  navHome: 'Асосӣ',
+  navGym: 'Толор',
+  navShop: 'Мағоза',
+  navProfile: 'Профил',
+  cart: 'Сабад',
+  city: 'Хуҷанд',
+
+  heroTitle: 'Гӯштини озод дар Хуҷанд',
+  heroLead: 'Толори UsmonovTeam ва мураббӣ Аъзам Усмонов. Машғулиятҳо барои кӯдакон, наврасон ва калонсолон — се баст дар Дш, Чш, Ҷм ва кросс рӯзи шанбе.',
+  heroCtaGym: 'Ҷадвал',
+  heroCtaShop: 'Таҷҳизот',
+  soundOn: 'Садоро фаъол кунед',
+  soundOff: 'Садоро хомӯш кунед',
+
+  scheduleTitle: 'Ҷадвали машғулиятҳо',
+  scheduleDays: 'Дш, Чш, Ҷм',
+  shift1: 'Хурдсолон ва наврасон',
+  shift2: 'Ҳайати асосӣ',
+  shift3: 'Калонсолон ва устодон',
+  saturday: 'Шанбе',
+  cross: 'Кросс',
+  coach: 'Мураббӣ',
+  coachName: 'Аъзам Усмонов',
+  price: 'Нарх',
+  negotiable: 'Бо мувофиқа',
+  signUpCall: 'Занг задан',
+  signUpTelegram: 'Сабти ном дар Telegram',
+  gymTitle: 'Толори гӯштини озод',
+  gymLead: 'Аввалин толори махсуси гӯштини озод дар Хуҷанд. Гилем аз рӯи стандартҳои UWW, гурӯҳҳо аз рӯи синну сол ва сатҳ.',
+  programTitle: 'Мо чӣ кор мекунем',
+  program1: 'Техника, мавқеъ ва ҳамла ба пойҳо',
+  program2: 'Акробатика ва чандирӣ',
+  program3: 'Задухӯрдҳои таълимӣ ва мусобиқавӣ',
+  program4: 'Тайёрии умумии ҷисмонӣ ва кросс',
+
+  featured: 'Таҷҳизоти маъмул',
+  seeAll: 'Ҳамаи каталог',
+  shopTitle: 'Таҷҳизот',
+  search: 'Ҷустуҷӯ дар каталог',
+  all: 'Ҳама',
+  sortFeatured: 'Маъмул',
+  sortPriceAsc: 'Аввал арзон',
+  sortPriceDesc: 'Аввал гарон',
+  inStock: 'Дар анбор',
+  fewLeft: '{n} дона монд',
+  outOfStock: 'Дар анбор нест',
+  addToCart: 'Ба сабад',
+  added: 'Илова шуд',
+  back: 'Бозгашт',
+  size: 'Андоза',
+  quantity: 'Миқдор',
+  similar: 'Молҳои монанд',
+  share: 'Мубодила',
+  copied: 'Пайванд нусхабардорӣ шуд',
+  nothingFound: 'Чизе ёфт нашуд. Дархости дигарро санҷед.',
+
+  cartEmpty: 'Сабад холӣ аст',
+  cartEmptyHint: 'Аз каталог таҷҳизот илова кунед.',
+  goShopping: 'Ба мағоза',
+  subtotal: 'Молҳо',
+  shipping: 'Расонидан',
+  shippingFreeFrom: 'Аз 500 с. ройгон',
+  free: 'Ройгон',
+  total: 'Ҳамагӣ',
+  checkoutTitle: 'Фармоиш',
+  yourName: 'Ном ва насаб',
+  delivery: 'Расонидан дар Хуҷанд',
+  pickup: 'Аз толор гирифтан',
+  address: 'Суроға: кӯча, хона, нишона',
+  comment: 'Шарҳ (ихтиёрӣ)',
+  placeOrder: 'Фармоиш додан',
+  placing: 'Фиристода истодаем…',
+  loginToOrder: 'Барои фармоиш бо рақами телефон ворид шавед',
+  orderPlaced: 'Фармоиши {n} қабул шуд',
+  orderPlacedHint: 'Соҳиб фармоишро гирифт ва бо рақами {p} бо шумо тамос мегирад.',
+  orderPlacedTg: 'Ҳолати фармоиш ба Telegram меояд.',
+  continueShopping: 'Харидро идома диҳед',
+  removeOutOfStock: 'Молҳоеро, ки дар анбор нестанд, хориҷ кунед.',
+  remove: 'Хориҷ кардан',
+
+  loginTitle: 'Воридшавӣ бо рақами телефон',
+  loginLead: 'Рақам лозим аст, то соҳиб бо шумо тамос гирад. Мо онро тасдиқ мекунем, то мағозаро аз фармоишҳои қалбакӣ ҳифз кунем.',
+  loginViaTelegram: 'Тасдиқ тавассути Telegram',
+  loginViaTelegramHint: 'Ройгон. Бот кушода мешавад — «Мубодилаи рақам»-ро пахш кунед.',
+  loginViaSms: 'Гирифтани рамзи SMS',
+  phone: 'Рақами телефон',
+  smsCode: 'Рамз аз SMS',
+  confirm: 'Тасдиқ',
+  waitingTelegram: 'Интизори тасдиқ дар Telegram…',
+  openTelegramAgain: 'Telegram-ро боз кушоед',
+  loginExpired: 'Вақти тасдиқ гузашт. Бори дигар кӯшиш кунед.',
+  or: 'ё',
+  logout: 'Баромадан',
+  loggedInAs: 'Шумо ворид шудед ҳамчун',
+  verified: 'Рақам тасдиқ шуд',
+
+  profileTitle: 'Профил',
+  myOrders: 'Фармоишҳои ман',
+  noOrders: 'Ҳоло фармоиш нест.',
+  status_new: 'Нав',
+  status_confirmed: 'Тасдиқ шуд',
+  status_shipped: 'Дар роҳ',
+  status_completed: 'Иҷро шуд',
+  status_cancelled: 'Бекор шуд',
+
+  contactTitle: 'Тамос бо соҳиб',
+  contactLead: 'Саволҳо дар бораи сабти ном, таҷҳизот ё фармоиш — паём ба Аъзам Усмонов дар Telegram мерасад.',
+  messagePlaceholder: 'Саволи шумо',
+  sendMessage: 'Фиристодан',
+  messageSent: 'Паём фиристода шуд. Ҷавоб дар Telegram ё бо занг меояд.',
+  openBot: 'Кушодани бот',
+  call: 'Занг задан',
+  installApp: 'Насб кардани барнома',
+  close: 'Пӯшидан',
+  offline: 'Интернет нест — каталоги захирашуда нишон дода шуд',
+  errorNetwork: 'Сервер дастнорас аст. Интернетро санҷед ва бори дигар кӯшиш кунед.',
+};
+
+const en: TranslationStrings = {
+  navHome: 'Home',
+  navGym: 'Gym',
+  navShop: 'Shop',
+  navProfile: 'Profile',
+  cart: 'Cart',
+  city: 'Khujand',
+
+  heroTitle: 'Freestyle wrestling in Khujand',
+  heroLead: 'UsmonovTeam gym and coach Azam Usmonov. Training for kids, juniors and adults — three shifts on Mon, Wed, Fri and a cross-country run on Saturdays.',
+  heroCtaGym: 'Schedule',
+  heroCtaShop: 'Gear',
+  soundOn: 'Sound on',
+  soundOff: 'Sound off',
+
+  scheduleTitle: 'Schedule',
+  scheduleDays: 'Mon, Wed, Fri',
+  shift1: 'Kids and juniors',
+  shift2: 'Main squad',
+  shift3: 'Seniors and masters',
+  saturday: 'Saturday',
+  cross: 'Cross-country',
+  coach: 'Coach',
+  coachName: 'Azam Usmonov',
+  price: 'Price',
+  negotiable: 'By agreement',
+  signUpCall: 'Call',
+  signUpTelegram: 'Sign up on Telegram',
+  gymTitle: 'Freestyle wrestling gym',
+  gymLead: 'The first dedicated freestyle wrestling gym in Khujand. UWW-standard mat, groups by age and level.',
+  programTitle: 'What we train',
+  program1: 'Technique, stance and leg attacks',
+  program2: 'Acrobatics and flexibility',
+  program3: 'Practice and competition bouts',
+  program4: 'Conditioning and cross-country',
+
+  featured: 'Popular gear',
+  seeAll: 'Full catalog',
+  shopTitle: 'Gear',
+  search: 'Search the catalog',
+  all: 'All',
+  sortFeatured: 'Popular',
+  sortPriceAsc: 'Price: low to high',
+  sortPriceDesc: 'Price: high to low',
+  inStock: 'In stock',
+  fewLeft: 'Only {n} left',
+  outOfStock: 'Out of stock',
+  addToCart: 'Add to cart',
+  added: 'Added',
+  back: 'Back',
+  size: 'Size',
+  quantity: 'Quantity',
+  similar: 'Similar items',
+  share: 'Share',
+  copied: 'Link copied',
+  nothingFound: 'Nothing found. Try another search.',
+
+  cartEmpty: 'Your cart is empty',
+  cartEmptyHint: 'Add some gear from the catalog.',
+  goShopping: 'Go to shop',
+  subtotal: 'Items',
+  shipping: 'Delivery',
+  shippingFreeFrom: 'Free from 500 TJS',
+  free: 'Free',
+  total: 'Total',
+  checkoutTitle: 'Checkout',
+  yourName: 'Full name',
+  delivery: 'Delivery in Khujand',
+  pickup: 'Pick up at the gym',
+  address: 'Address: street, building, landmark',
+  comment: 'Comment (optional)',
+  placeOrder: 'Place order',
+  placing: 'Sending…',
+  loginToOrder: 'Sign in with your phone to place an order',
+  orderPlaced: 'Order {n} received',
+  orderPlacedHint: 'The owner got your order and will contact you at {p}.',
+  orderPlacedTg: 'Order updates will arrive in Telegram.',
+  continueShopping: 'Continue shopping',
+  removeOutOfStock: 'Remove items that are out of stock.',
+  remove: 'Remove',
+
+  loginTitle: 'Sign in with your phone',
+  loginLead: 'The owner needs your number to contact you. We verify it to protect the shop from fake orders.',
+  loginViaTelegram: 'Verify with Telegram',
+  loginViaTelegramHint: 'Free. The bot opens — tap “Share phone number”.',
+  loginViaSms: 'Get SMS code',
+  phone: 'Phone number',
+  smsCode: 'SMS code',
+  confirm: 'Confirm',
+  waitingTelegram: 'Waiting for confirmation in Telegram…',
+  openTelegramAgain: 'Open Telegram again',
+  loginExpired: 'Verification timed out. Please try again.',
+  or: 'or',
+  logout: 'Sign out',
+  loggedInAs: 'Signed in as',
+  verified: 'Phone verified',
+
+  profileTitle: 'Profile',
+  myOrders: 'My orders',
+  noOrders: 'No orders yet.',
+  status_new: 'New',
+  status_confirmed: 'Confirmed',
+  status_shipped: 'Out for delivery',
+  status_completed: 'Completed',
+  status_cancelled: 'Cancelled',
+
+  contactTitle: 'Contact the owner',
+  contactLead: 'Questions about training, gear or an order — your message goes to Azam Usmonov on Telegram.',
+  messagePlaceholder: 'Your question',
+  sendMessage: 'Send',
+  messageSent: 'Message sent. You will get a reply on Telegram or by phone.',
+  openBot: 'Open bot',
+  call: 'Call',
+  installApp: 'Install app',
+  close: 'Close',
+  offline: 'Offline — showing saved catalog',
+  errorNetwork: 'Server unavailable. Check your connection and try again.',
+};
+
+export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = { ru, tj, en };
+
+export function fmt(template: string, vars: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
 }
 
-export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
-  ru: {
-    navHome: 'Главная',
-    navCourses: 'Вольная Борьба',
-    navShop: 'Экипировка',
-    navAccount: 'Профиль и Бот',
-    bagButton: 'Корзина',
-    heroKicker: 'ЗАЛ ВОЛЬНОЙ БОРЬБЫ · ХУДЖАНД · +992 92 883-80-80',
-    heroTitle: 'UsmonovTeam — Вольная борьба, дисциплина и школа побед',
-    heroSubtitle:
-      '1-й специализированный зал вольной борьбы в Худжанде. Владелец и тренер — Аъзам Усмонов. Занятия проходят в Пн, Ср, Пт (3 смены: 16:00–21:00) и в Сб (Шн) — Кросс. Заказы и сообщения боту @UsmonovTeamBot передаются напрямую владельцу.',
-    heroCtaCourses: 'О вольной борьбе',
-    heroCtaShop: 'Экипировка',
-    stat1Title: '1 зал',
-    stat1Sub: 'Олимпийский ковер в Худжанде',
-    stat2Title: 'Пн · Ср · Пт',
-    stat2Sub: '3 смены (16:00–21:00) · Шн (Сб): Кросс',
-    stat3Title: 'Аъзам Усмонов',
-    stat3Sub: 'Владелец и тренер · 92-883-80-80',
-    stat4Title: '@UsmonovTeamBot',
-    stat4Sub: 'Передача заказов и сообщений владельцу',
-    coursesSectionKicker: '1-й зал в Худжанде · Пн, Ср, Пт (3 смены) + Шн (Кросс)',
-    coursesSectionTitle: 'Вольная Борьба',
-    coursesInfoOnlyNotice:
-      'График тренировок: Пн, Ср, Пт — 1 смена (16:00–17:30), 2 смена (17:30–19:30), 3 смена (19:30–21:00); Суббота (Шн) — Кросс. Стоимость договорная, уточняйте у тренера или через @UsmonovTeamBot.',
-    viewCourseDetails: 'Подробнее о графике',
-    courseModalSchedule: 'График тренировок и смен',
-    courseModalCoach: 'Тренер',
-    courseModalLevel: 'Группы и смены',
-    courseModalMonthlyFee: 'Стоимость занятий',
-    courseModalVisitInfo:
-      'Тренировки на ковре проходят в Пн, Ср, Пт (16:00–17:30, 17:30–19:30, 19:30–21:00), в Субботу (Шн) — Кросс. Телефон Аъзама Усмонова: +992 92 883-80-80.',
-    shopSectionKicker: 'Борцовская экипировка для ковра · Цены в сомони (с.)',
-    shopSectionTitle: 'Экипировка для вольной борьбы UsmonovTeam',
-    viewAllShop: 'Смотреть всю экипировку',
-    searchPlaceholder: 'Найти борцовки, трико, наколенники, рашгард...',
-    allCategories: 'Вся экипировка',
-    inStock: 'в наличии',
-    outOfStock: 'Нет в наличии',
-    addToBag: 'В корзину',
-    backToShop: 'Вернуться в каталог',
-    selectSize: 'Выберите размер',
-    similarProducts: 'Для тренировок на ковре',
-    perMonth: '',
-    negotiablePrice: 'Договорная',
-    coachTitle: 'Тренер и владелец: Аъзам Усмонов',
-    coachCtaTelegram: 'Написать Аъзаму Усмонову в TG',
-    cityLabel: 'г. Худжанд',
-    accountTitle: 'Ваш профиль и Telegram-бот @UsmonovTeamBot',
-    accountSubtitle:
-      'Регистрация по реальному имени и номеру телефона (+992) защищает клуб в Худжанде от спама и пранкеров, передавая ваш заказ напрямую тренеру и менеджеру.',
-    signInGoogle: 'Привязать Google-аккаунт',
-    signOut: 'Выйти',
-    saveProfile: 'Сохранить анкету',
-    profileSaved: 'Анкета борца и проверенный номер сохранены.',
-    athleteName: 'Ваше настоящее имя и фамилия',
-    phoneNumberLabel: 'Номер телефона Таджикистана (+992)',
-    weightClass: 'Весовая категория (кг)',
-    experienceLevel: 'Опыт в борьбе',
-    deliveryAddress: 'Адрес доставки в Худжанде / ориентир',
-    orderHistory: 'Ваши заказы через @UsmonovTeamBot',
-    noOrders: 'Вы ещё не отправляли заказов в наш Telegram-бот.',
-    cartTitle: 'Корзина UsmonovTeam',
-    cartEmpty: 'Корзина пока пуста — выберите экипировку для борьбы',
-    cartSubtotal: 'Стоимость экипировки',
-    cartDiscount: 'Скидка по промокоду',
-    cartShipping: 'Доставка по Худжанду (от 500 с. бесплатно)',
-    cartFree: 'Бесплатно',
-    cartTotal: 'Итого к оплате',
-    placeOrder: 'Отправить заказ владельцу (@UsmonovTeamBot)',
-    close: 'Закрыть',
-    botTitle: 'Живая лента Telegram-бота @UsmonovTeamBot',
-    botSubtitle:
-      'Бот принимает заказы только от реальных борцов с подтверждённым номером +992 и настоящим именем.',
-    verifyPhoneTitle: 'Верификация номера +992 (Защита от пранкеров)',
-    verifyPhoneNotice:
-      'Чтобы избежать шуточных заказов, введите ваше настоящее имя и номер (+992), затем подтвердите его 4-значным кодом.',
-    sendOtpButton: 'Получить код',
-    confirmOtpButton: 'Подтвердить номер',
-    phoneVerifiedBadge: 'Номер подтверждён · Доступ к заказам открыт',
-    phoneUnverifiedBadge: 'Требуется подтверждение номера +992',
-    openInTelegramButton: 'Открыть в Telegram (@UsmonovTeamBot)',
-  },
-  tj: {
-    navHome: 'Асосӣ',
-    navCourses: 'Гӯштини озод',
-    navShop: 'Лавозимот',
-    navAccount: 'Профил ва Бот',
-    bagButton: 'Сабад',
-    heroKicker: 'ТОЛОРИ ГӮШТИНИ ОЗОД · ХУҶАНД · +992 92 883-80-80',
-    heroTitle: 'UsmonovTeam — Гӯштини тарзи озод, ирода ва пирӯзӣ',
-    heroSubtitle:
-      'Толори махсусгардонидашудаи гӯштини тарзи озод дар шаҳри Хуҷанд. Мураббӣ ва роҳбар — Аъзам Усмонов. Тамринҳо Дш, Чш, Ҷм (3 баст: 16:00–21:00) ва Шн (Шанбе) — Кросс. Фармоишҳо тавассути @UsmonovTeamBot мустақиман ба роҳбар мераванд.',
-    heroCtaCourses: 'Дар бораи гӯштин',
-    heroCtaShop: 'Лавозимот',
-    stat1Title: '1 толор',
-    stat1Sub: 'Колини олимпии гӯштини озод',
-    stat2Title: 'Дш · Чш · Ҷм',
-    stat2Sub: '3 баст (16:00–21:00) · Шн: Кросс',
-    stat3Title: 'Аъзам Усмонов',
-    stat3Sub: 'Роҳбар ва мураббӣ · 92-883-80-80',
-    stat4Title: '@UsmonovTeamBot',
-    stat4Sub: 'Интиқоли фармоиш ва паём ба соҳибкор',
-    coursesSectionKicker: '1-умин толор дар Хуҷанд · 3 баст + Шн (Кросс)',
-    coursesSectionTitle: 'Гӯштини тарзи озод',
-    coursesInfoOnlyNotice:
-      'Ҷадвали тамринҳо: Дш, Чш, Ҷм — басти 1 (16:00–17:30), басти 2 (17:30–19:30), басти 3 (19:30–21:00); Шанбе (Шн) — Кросс. Нарх мувофиқашуда аст.',
-    viewCourseDetails: 'Маълумоти пурра',
-    courseModalSchedule: 'Ҷадвали тамрин ва бастҳо',
-    courseModalCoach: 'Мураббӣ',
-    courseModalLevel: 'Гурӯҳҳо ва бастҳо',
-    courseModalMonthlyFee: 'Нархи машғулият',
-    courseModalVisitInfo:
-      'Тамринҳо дар рӯзҳои Дш, Чш, Ҷм (16:00–17:30, 17:30–19:30, 19:30–21:00) ва Шн — Кросс мегузаранд. Рақами Аъзам Усмонов: +992 92 883-80-80.',
-    shopSectionKicker: 'Мағозаи лавозимоти гӯштин · Нархҳо бо сомонӣ (с.)',
-    shopSectionTitle: 'Лавозимоти касбии гӯштини озод UsmonovTeam',
-    viewAllShop: 'Ҳамаи лавозимот',
-    searchPlaceholder: 'Ҷустуҷӯи пойафзоли гӯштин, трико, муҳофизат...',
-    allCategories: 'Ҳамаи молҳо',
-    inStock: 'дар анбор',
-    outOfStock: 'Тамом шуд',
-    addToBag: 'Ба сабад',
-    backToShop: 'Бозгашт ба мағоза',
-    selectSize: 'Интихоби андоза',
-    similarProducts: 'Барои тамрин дар болои колин',
-    perMonth: '',
-    negotiablePrice: 'Мувофиқашуда',
-    coachTitle: 'Мураббӣ ва роҳбар: Аъзам Усмонов',
-    coachCtaTelegram: 'Навиштан ба Аъзам Усмонов дар TG',
-    cityLabel: 'ш. Хуҷанд',
-    accountTitle: 'Профили шумо ва Telegram-боти @UsmonovTeamBot',
-    accountSubtitle:
-      'Сабти номи ҳақиқӣ ва рақами +992 толори моро дар Хуҷанд аз фармоишҳои қалбакӣ муҳофизат мекунад.',
-    signInGoogle: 'Пайваст бо Google',
-    signOut: 'Баромад',
-    saveProfile: 'Сабти профил',
-    profileSaved: 'Профили варзишгар ва рақами тасдиқшуда сабт шуд.',
-    athleteName: 'Ном ва насаби ҳақиқӣ',
-    phoneNumberLabel: 'Рақами телефони Тоҷикистон (+992)',
-    weightClass: 'Вазни варзишӣ (кг)',
-    experienceLevel: 'Таҷриба дар гӯштин',
-    deliveryAddress: 'Суроғаи расонидан дар Хуҷанд',
-    orderHistory: 'Фармоишҳо тавассути @UsmonovTeamBot',
-    noOrders: 'Шумо ҳоло ба Telegram-бот фармоиш нафиристодаед.',
-    cartTitle: 'Сабади UsmonovTeam',
-    cartEmpty: 'Сабади шумо холист — лавозимоти гӯштинро интихоб кунед',
-    cartSubtotal: 'Маблағи молҳо',
-    cartDiscount: 'Тахфиф бо промокод',
-    cartShipping: 'Расонидан дар Хуҷанд (аз 500 с. ройгон)',
-    cartFree: 'Ройгон',
-    cartTotal: 'Ҳамагӣ барои пардохт',
-    placeOrder: 'Фиристодани фармоиш мустақиман ба соҳибкор',
-    close: 'Пӯшидан',
-    botTitle: 'Паёмҳои Telegram-боти @UsmonovTeamBot',
-    botSubtitle:
-      'Бот танҳо аз варзишгарони дорои рақами тасдиқшудаи +992 ва номи ҳақиқӣ фармоиш қабул мекунад.',
-    verifyPhoneTitle: 'Тасдиқи рақами +992 (Муҳофизат аз шӯхигарон)',
-    verifyPhoneNotice:
-      'Барои пешгирии шӯхиҳо, ному насаб ва рақами +992-ро ворид карда, бо рамзи 4-рақама тасдиқ кунед.',
-    sendOtpButton: 'Гирифтани рамз',
-    confirmOtpButton: 'Тасдиқи рақам',
-    phoneVerifiedBadge: 'Рақам тасдиқ шуд · Фармоиш фаъол аст',
-    phoneUnverifiedBadge: 'Тасдиқи рақами +992 лозим аст',
-    openInTelegramButton: 'Кушодан дар Telegram (@UsmonovTeamBot)',
-  },
-  en: {
-    navHome: 'Home',
-    navCourses: 'Freestyle Wrestling',
-    navShop: 'Gear Shop',
-    navAccount: 'Profile & Bot',
-    bagButton: 'Bag',
-    heroKicker: 'FREESTYLE WRESTLING ARENA · KHUJAND · +992 92 883-80-80',
-    heroTitle: 'UsmonovTeam — Freestyle Wrestling, Character & Discipline',
-    heroSubtitle:
-      '1st dedicated freestyle wrestling hall in Khujand led by Owner & Coach Azam Usmonov. Classes run Mon/Wed/Fri (3 shifts: 16:00–21:00) plus Saturday Cross-training. Orders and messages via @UsmonovTeamBot go straight to the owner.',
-    heroCtaCourses: 'About Wrestling',
-    heroCtaShop: 'Wrestling Gear',
-    stat1Title: '1 Hall',
-    stat1Sub: 'Olympic-grade wrestling mat',
-    stat2Title: 'Mon · Wed · Fri',
-    stat2Sub: '3 shifts (16:00–21:00) · Sat: Cross',
-    stat3Title: 'Azam Usmonov',
-    stat3Sub: 'Owner & Coach · 92-883-80-80',
-    stat4Title: '@UsmonovTeamBot',
-    stat4Sub: 'Direct owner dispatch for orders & chats',
-    coursesSectionKicker: '1st Hall in Khujand · 3 Shifts + Sat Cross',
-    coursesSectionTitle: 'Freestyle Wrestling',
-    coursesInfoOnlyNotice:
-      'Schedule: Mon, Wed, Fri — Shift 1 (16:00–17:30), Shift 2 (17:30–19:30), Shift 3 (19:30–21:00); Saturday — Cross-training. Monthly fee by agreement.',
-    viewCourseDetails: 'Schedule Details',
-    courseModalSchedule: 'Training Shifts & Cross',
-    courseModalCoach: 'Coach',
-    courseModalLevel: 'Groups & Shifts',
-    courseModalMonthlyFee: 'Monthly Tuition',
-    courseModalVisitInfo:
-      'Mat sessions run Mon/Wed/Fri (16:00–17:30, 17:30–19:30, 19:30–21:00) and Saturday is Cross day. Owner & Coach Azam Usmonov: +992 92 883-80-80.',
-    shopSectionKicker: 'Mat-Grade Wrestling Equipment · Priced in Somoni (с.)',
-    shopSectionTitle: 'UsmonovTeam Freestyle Wrestling Gear',
-    viewAllShop: 'Browse Full Collection',
-    searchPlaceholder: 'Search wrestling boots, singlets, knee pads...',
-    allCategories: 'All Gear',
-    inStock: 'available',
-    outOfStock: 'Out of Stock',
-    addToBag: 'Add to Bag',
-    backToShop: 'Back to Collection',
-    selectSize: 'Choose Size',
-    similarProducts: 'Recommended for the Mat',
-    perMonth: '',
-    negotiablePrice: 'By Agreement',
-    coachTitle: 'Owner & Coach: Azam Usmonov',
-    coachCtaTelegram: 'Message Azam Usmonov on TG',
-    cityLabel: 'Khujand',
-    accountTitle: 'Your Profile & Telegram Bot @UsmonovTeamBot',
-    accountSubtitle:
-      'Registering with your real full name and verified Tajikistan (+992) phone number shields our Khujand club against fake orders and connects your order directly to the coaching staff.',
-    signInGoogle: 'Connect Google Account',
-    signOut: 'Sign Out',
-    saveProfile: 'Save Profile',
-    profileSaved: 'Athlete profile and verified phone number saved.',
-    athleteName: 'Your Real Full Name',
-    phoneNumberLabel: 'Tajikistan Phone Number (+992)',
-    weightClass: 'Weight Class (kg)',
-    experienceLevel: 'Wrestling Experience',
-    deliveryAddress: 'Delivery Address in Khujand',
-    orderHistory: 'Orders Sent to @UsmonovTeamBot',
-    noOrders: 'No orders sent to the Telegram bot yet.',
-    cartTitle: 'Your UsmonovTeam Bag',
-    cartEmpty: 'Your bag is empty — choose wrestling gear for the mat',
-    cartSubtotal: 'Gear Subtotal',
-    cartDiscount: 'Promo Discount',
-    cartShipping: 'Khujand Delivery (Free over 500 с.)',
-    cartFree: 'Free',
-    cartTotal: 'Total in Somoni',
-    placeOrder: 'Send Order to Owner (@UsmonovTeamBot)',
-    close: 'Close',
-    botTitle: 'Live @UsmonovTeamBot Order Feed',
-    botSubtitle:
-      'Our Telegram bot only accepts orders from genuine wrestlers with a confirmed +992 phone number and real name.',
-    verifyPhoneTitle: 'Phone Verification (+992 Anti-Prankster Shield)',
-    verifyPhoneNotice:
-      'To keep pranksters out, enter your real name and valid +992 number, then confirm with a 4-digit code.',
-    sendOtpButton: 'Get Code',
-    confirmOtpButton: 'Verify Number',
-    phoneVerifiedBadge: 'Phone Verified · Ready for Telegram Bot Orders',
-    phoneUnverifiedBadge: 'Phone Verification (+992) Required',
-    openInTelegramButton: 'Open Order in Telegram (@UsmonovTeamBot)',
-  },
+export const CATEGORY_LABELS: Record<AppLanguage, Record<string, string>> = {
+  ru: { Accessories: 'Борцовки', Apparel: 'Трико', 'Shin Guards': 'Наколенники', Headgear: 'Защита ушей', Gloves: 'Перчатки' },
+  tj: { Accessories: 'Пойафзол', Apparel: 'Трико', 'Shin Guards': 'Зонубанд', Headgear: 'Гӯшпӯш', Gloves: 'Дастпӯшак' },
+  en: { Accessories: 'Wrestling shoes', Apparel: 'Singlets', 'Shin Guards': 'Knee pads', Headgear: 'Headgear', Gloves: 'Gloves' },
 };

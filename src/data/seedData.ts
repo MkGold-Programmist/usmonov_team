@@ -1,21 +1,17 @@
-import type {
-  GearProduct,
-  SportCourse,
-  CustomerOrder,
-  TelegramBotOrderMessage,
-} from '../utils/storeLogic';
+import type { GearProduct, SportCourse } from '../utils/storeLogic';
 
 export const HERO_MEDIA = {
   WRESTLING_VIDEO: '/assets/aistudio/video_2026-11-24_20-13-43_214f8687.mp4',
-  HERO_FALLBACK_IMAGE: '/src/assets/images/hero_azamzal_gym_1794305483102.jpg',
+  HERO_FALLBACK_IMAGE: '/assets/images/hero_poster.jpg',
+  GYM_PHOTO: '/assets/images/hero_azamzal_gym_1794305483102.jpg',
 };
 
 export const GENERATED_IMAGES = {
   HERO_GYM: HERO_MEDIA.HERO_FALLBACK_IMAGE,
-  HEADGEAR: '/src/assets/images/gear_mma_headgear_1794305484060.jpg',
-  SHIN_GUARDS: '/src/assets/images/gear_shin_guards_1794305484604.jpg',
-  BOXING_GLOVES: '/src/assets/images/gear_boxing_gloves_1794305485941.jpg',
-  COURSE_TRAINING: '/src/assets/images/course_mma_training_1794305486908.jpg',
+  HEADGEAR: '/assets/images/gear_mma_headgear_1794305484060.jpg',
+  SHIN_GUARDS: '/assets/images/gear_shin_guards_1794305484604.jpg',
+  BOXING_GLOVES: '/assets/images/gear_boxing_gloves_1794305485941.jpg',
+  COURSE_TRAINING: '/assets/images/course_mma_training_1794305486908.jpg',
 };
 
 export const INITIAL_PRODUCTS: GearProduct[] = [
@@ -389,52 +385,5 @@ export const INITIAL_COURSES: SportCourse[] = [
     updatedBy: 'system_seed',
     createdAt: '2026-11-24T09:00:00Z',
     updatedAt: '2026-11-24T09:00:00Z',
-  },
-];
-
-export const INITIAL_ORDERS: CustomerOrder[] = [
-  {
-    id: 'ord_1041',
-    userId: 'demo_fighter',
-    customerName: 'Далер Бобоев',
-    itemsSummary:
-      '1x Борцовки Nike Inflict SE Safari (Оранжевый) (42), 1x Трико борцовское RUDIS «A Way of Life» (Синий) (L)',
-    itemCount: 2,
-    totalAmount: 1840,
-    orderType: 'gear',
-    status: 'completed',
-    verifiedPhone: '+992 92 777-45-67',
-    telegramBotRef: '#UT-1041',
-    createdAt: '2026-11-05T14:20:00Z',
-    updatedAt: '2026-11-06T09:15:00Z',
-  },
-];
-
-export const INITIAL_BOT_MESSAGES: TelegramBotOrderMessage[] = [
-  {
-    id: 'bot_msg_1041',
-    orderId: 'ord_1041',
-    customerName: 'Далер Бобоев',
-    verifiedPhone: '+992 92 777-45-67',
-    shippingAddress: 'г. Худжанд, 19-й микрорайон, д. 12',
-    itemsSummary:
-      '1x Борцовки Nike Inflict SE Safari (Оранжевый) (42), 1x Трико борцовское RUDIS «A Way of Life» (Синий) (L)',
-    totalAmount: 1840,
-    verificationBadge: 'VERIFIED-TJ-45-67',
-    botText: [
-      '🤼 Новый заказ в UsmonovTeam #UT-1041',
-      '━━━━━━━━━━━━━━━━━━━━',
-      '👤 Клиент: Далер Бобоев',
-      '📱 Телефон: +992 92 777-45-67 [Подтверждён ✓]',
-      '📍 Доставка: г. Худжанд, 19-й микрорайон, д. 12',
-      '📦 Состав: 1x Борцовки Nike Inflict SE Safari (Оранжевый) (42), 1x Трико борцовское RUDIS «A Way of Life» (Синий) (L)',
-      '💳 Итого к оплате: 1840 с.',
-      '🛡 Анти-спам токен: VERIFIED-TJ-45-67',
-    ].join('\n'),
-    botReplyText:
-      'Салом, Далер Бобоев! Бот @UsmonovTeamBot принял ваш заказ #UT-1041 на сумму 1840 с. Ваш номер +992 92 777-45-67 подтверждён — владелец зала свяжется с вами.',
-    telegramDeepLink: 'https://t.me/UsmonovTeamBot',
-    createdAt: '2026-11-05T14:20:00Z',
-    deliveredViaApi: true,
   },
 ];

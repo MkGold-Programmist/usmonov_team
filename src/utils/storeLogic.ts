@@ -84,21 +84,6 @@ export interface FighterProfile {
   updatedAt: string;
 }
 
-export interface TelegramBotOrderMessage {
-  id: string;
-  orderId: string;
-  customerName: string;
-  verifiedPhone: string;
-  shippingAddress: string;
-  itemsSummary: string;
-  totalAmount: number;
-  verificationBadge: string;
-  botText: string;
-  botReplyText: string;
-  telegramDeepLink: string;
-  createdAt: string;
-  deliveredViaApi: boolean;
-}
 
 export interface ProductInput {
   name: string;
@@ -118,7 +103,7 @@ export const BLUEPRINT_CONSTRAINTS = {
   PRODUCT_NAME_MAX: 100,
   PRODUCT_VARIANTS_MAX: 120,
   PRODUCT_SIZES_MAX: 80,
-  PRODUCT_IMAGE_MAX: 200,
+  PRODUCT_IMAGE_MAX: 500,
   PRODUCT_DESC_MIN: 2,
   PRODUCT_DESC_MAX: 600,
   ORDER_SUMMARY_MAX: 500,
@@ -230,30 +215,6 @@ export const CLUB_CONTACT = {
   city: 'Худжанд',
 };
 
-export interface HumanChallenge {
-  a: number;
-  b: number;
-  question: string;
-}
-
-/**
- * Creates a lightweight human verification challenge to filter out automated bots/pranksters.
- */
-export function createHumanChallenge(seed = Date.now()): HumanChallenge {
-  const a = 2 + (Math.abs(seed) % 7);
-  const b = 1 + (Math.abs(seed >> 3) % 6);
-  return {
-    a,
-    b,
-    question: `Сколько будет ${a} + ${b}?`,
-  };
-}
-
-export function verifyHumanChallenge(a: number, b: number, rawAnswer: string): boolean {
-  const parsed = Number(String(rawAnswer || '').trim());
-  return Number.isFinite(parsed) && parsed === a + b;
-}
-
 /**
  * Validates and formats a Tajikistan phone number (+992 XX XXX-XX-XX) and blocks fake/repeated numbers.
  */
@@ -308,17 +269,52 @@ export function validateTajikPhone(rawPhone: string): {
 }
 
 /**
- * Generates a deterministic 4-digit verification code from phone digits + session salt
- * so verification works reliably and can be unit-tested.
+ * Validates any phone number: Tajik numbers get canonical formatting, other countries
+ * are accepted in international format (+<code>…) with fake-pattern rejection.
  */
-export function generatePhoneOtpCode(phoneDigits: string, seed = 42): string {
-  let hash = seed;
-  for (let i = 0; i < phoneDigits.length; i++) {
-    hash = (hash * 31 + phoneDigits.charCodeAt(i)) % 9000;
+export function validatePhone(rawPhone: string): {
+  valid: boolean;
+  error?: string;
+  formatted?: string;
+  /** E.164 without "+" */
+  digits?: string;
+} {
+  const clean = String(rawPhone || '').trim();
+  const digits = clean.replace(/\D/g, '');
+  if (digits.length === 9 || (digits.length === 12 && digits.startsWith('992'))) {
+    return validateTajikPhone(clean);
   }
-  const code = 1000 + (Math.abs(hash) % 9000);
-  return String(code);
+  if (digits.length < 10 || digits.length > 15 || !(clean.startsWith('+') || clean.startsWith('00'))) {
+    return {
+      valid: false,
+      error: 'Введите номер в международном формате, например +992 92 777-45-67.',
+    };
+  }
+  const intl = clean.startsWith('00') ? digits.slice(2) : digits;
+  const tail = intl.slice(-7);
+  if (/^(\d)\1{5,}/.test(tail) || tail === '1234567' || tail === '7654321') {
+    return { valid: false, error: 'Этот номер похож на вымышленный. Укажите реальный номер.' };
+  }
+  return { valid: true, formatted: `+${intl}`, digits: intl };
 }
+
+/** Validates a delivery address (or explicit pickup). */
+export function validateAddress(raw: string): { valid: boolean; error?: string; normalized?: string } {
+  const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (cleaned.length < 5 || cleaned.length > 250) {
+    return {
+      valid: false,
+      error: 'Укажите адрес доставки (улица, дом) или выберите «Самовывоз из зала».',
+    };
+  }
+  const letters = cleaned.replace(/[^a-zA-Zа-яА-ЯёЁғҒӣӢқҚӯӮҳҲҷҶ]/gu, '');
+  if (letters.length < 3 || /(.)\1{4,}/u.test(cleaned)) {
+    return { valid: false, error: 'Адрес выглядит некорректно. Укажите реальный адрес.' };
+  }
+  return { valid: true, normalized: cleaned };
+}
+
+export const PICKUP_ADDRESS = 'Самовывоз из зала UsmonovTeam (Худжанд)';
 
 /**
  * Formats course fee: returns 'Договорная' / 'Мувофиқашуда' / 'By Agreement' when price is 0 or contractual.
@@ -333,99 +329,6 @@ export function formatCoursePrice(
     return 'Договорная';
   }
   return formatCurrency(priceSomoni);
-}
-
-/**
- * Formats a verified direct visitor message sent via @UsmonovTeamBot straight to owner Аъзам Усмонов.
- */
-export function buildTelegramDirectMessage(params: {
-  messageId: string;
-  senderName: string;
-  verifiedPhone: string;
-  topic: string;
-  messageBody: string;
-}): {
-  botText: string;
-  botReplyText: string;
-  verificationBadge: string;
-  telegramDeepLink: string;
-} {
-  const shortRef = params.messageId.replace(/^msg_/, '#MSG-').slice(0, 12).toUpperCase();
-  const phoneTail = params.verifiedPhone.slice(-5);
-  const verificationBadge = `HUMAN-TJ-${phoneTail}`;
-  const cleanTopic = params.topic.trim() || 'Сообщение в зал';
-  const cleanBody = params.messageBody.trim().slice(0, 600);
-
-  const botText = [
-    `✉️ Сообщение владельцу зала (${CLUB_CONTACT.ownerName}) ${shortRef}`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `👤 Отправитель: ${params.senderName}`,
-    `📱 Номер: ${params.verifiedPhone} [Человек подтверждён ✓]`,
-    `📌 Тема: ${cleanTopic}`,
-    `💬 Текст: ${cleanBody}`,
-    `📞 Контакт клуба: ${CLUB_CONTACT.phoneFormatted}`,
-    `🛡 Проверка: ${verificationBadge}`,
-  ].join('\n');
-
-  const botReplyText = `Салом, ${params.senderName}! Бот ${CLUB_CONTACT.botUsername} передал ваше сообщение (${shortRef}) напрямую владельцу зала — ${CLUB_CONTACT.ownerName} (${CLUB_CONTACT.phoneFormatted}). Ответ придёт на ваш номер ${params.verifiedPhone}.`;
-
-  const encodedText = encodeURIComponent(botText);
-  const telegramDeepLink = `https://t.me/share/url?url=${encodeURIComponent(CLUB_CONTACT.botUrl)}&text=${encodedText}`;
-
-  return {
-    botText,
-    botReplyText,
-    verificationBadge,
-    telegramDeepLink,
-  };
-}
-
-/**
- * Formats a verified order into a structured Telegram Bot message sent directly to owner Аъзам Усмонов via @UsmonovTeamBot.
- */
-export function buildTelegramOrderMessage(params: {
-  orderId: string;
-  customerName: string;
-  verifiedPhone: string;
-  shippingAddress: string;
-  itemsSummary: string;
-  totalAmount: number;
-  promoCode?: string;
-}): {
-  botText: string;
-  botReplyText: string;
-  verificationBadge: string;
-  telegramDeepLink: string;
-} {
-  const shortOrder = params.orderId.replace(/^ord_/, '#UT-').slice(0, 12).toUpperCase();
-  const phoneTail = params.verifiedPhone.slice(-5);
-  const verificationBadge = `VERIFIED-TJ-${phoneTail}`;
-  const addressLine = params.shippingAddress.trim() || 'Самовывоз из зала вольной борьбы UsmonovTeam (Худжанд)';
-  const promoInfo = params.promoCode ? ` (Промокод: ${params.promoCode.toUpperCase()})` : '';
-
-  const botText = [
-    `🤼 Новый заказ напрямую владельцу (${CLUB_CONTACT.ownerName}) ${shortOrder}`,
-    `━━━━━━━━━━━━━━━━━━━━`,
-    `👤 Клиент: ${params.customerName}`,
-    `📱 Телефон: ${params.verifiedPhone} [Человек подтверждён ✓]`,
-    `📍 Доставка: ${addressLine}`,
-    `📦 Состав: ${params.itemsSummary}`,
-    `💳 Итого к оплате: ${formatCurrency(params.totalAmount)}${promoInfo}`,
-    `📞 Связь с владельцем: ${CLUB_CONTACT.phoneFormatted}`,
-    `🛡 Анти-спам токен: ${verificationBadge}`,
-  ].join('\n');
-
-  const botReplyText = `Салом, ${params.customerName}! Бот ${CLUB_CONTACT.botUsername} передал ваш заказ ${shortOrder} (${formatCurrency(params.totalAmount)}) напрямую владельцу — ${CLUB_CONTACT.ownerName} (${CLUB_CONTACT.phoneFormatted}). Ваш номер ${params.verifiedPhone} подтверждён.`;
-
-  const encodedText = encodeURIComponent(botText);
-  const telegramDeepLink = `https://t.me/share/url?url=${encodeURIComponent(CLUB_CONTACT.botUrl)}&text=${encodedText}`;
-
-  return {
-    botText,
-    botReplyText,
-    verificationBadge,
-    telegramDeepLink,
-  };
 }
 
 export function validateProductInput(input: ProductInput): {
@@ -584,34 +487,24 @@ export function filterAndSortProducts(
   });
 }
 
-export function calculateCartTotals(
-  items: CartItem[],
-  promoCode = ''
-): {
+export const FREE_SHIPPING_THRESHOLD = 500;
+export const SHIPPING_FEE = 25;
+
+export function calculateCartTotals(items: CartItem[]): {
   itemCount: number;
   subtotal: number;
-  discountAmount: number;
   shippingFee: number;
   total: number;
 } {
   const itemCount = items.reduce((acc, item) => acc + item.quantity, 0);
-  const subtotal = items.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
-  const cleanPromo = promoCode.trim().toUpperCase();
-  const discountRate =
-    cleanPromo === 'USMONOV10' || cleanPromo === 'AZAM10' || cleanPromo === 'LION10' ? 0.1 : 0;
-  const discountAmount = Math.round(subtotal * discountRate * 100) / 100;
-  const afterDiscount = Math.max(0, subtotal - discountAmount);
+  const subtotal = Math.round(
+    items.reduce((acc, item) => acc + item.product.price * item.quantity, 0) * 100
+  ) / 100;
   // Free shipping on orders >= 500 Somoni, otherwise 25 Somoni
-  const shippingFee = itemCount === 0 || afterDiscount >= 500 ? 0 : 25;
-  const total = Math.round((afterDiscount + shippingFee) * 100) / 100;
+  const shippingFee = itemCount === 0 || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
+  const total = Math.round((subtotal + shippingFee) * 100) / 100;
 
-  return {
-    itemCount,
-    subtotal: Math.round(subtotal * 100) / 100,
-    discountAmount,
-    shippingFee,
-    total,
-  };
+  return { itemCount, subtotal, shippingFee, total };
 }
 
 export function formatCurrency(amount: number): string {
