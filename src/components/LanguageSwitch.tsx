@@ -33,7 +33,7 @@ export const LanguageSwitch: React.FC<{ lang: AppLanguage; onChange: (l: AppLang
             onClick={() => onChange(l.id)}
             aria-pressed={lang === l.id}
             className={`h-8 px-2.5 rounded-full text-[13px] font-medium transition-colors ${
-              lang === l.id ? 'bg-ink text-white' : 'text-muted hover:text-ink'
+              lang === l.id ? 'bg-ink text-on-ink' : 'text-muted hover:text-ink'
             }`}
           >
             {l.short}
@@ -56,7 +56,7 @@ export const LanguageSwitch: React.FC<{ lang: AppLanguage; onChange: (l: AppLang
         {open && (
           <div
             role="menu"
-            className="absolute right-0 top-11 w-40 rounded-[18px] bg-surface p-1.5 shadow-[0_12px_32px_-8px_rgba(13,13,15,0.25)] z-50"
+            className="absolute right-0 top-11 w-40 rounded-[18px] bg-surface p-1.5 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.35)] ring-1 ring-line z-50"
           >
             {LANGS.map((l) => (
               <button

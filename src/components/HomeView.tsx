@@ -19,6 +19,7 @@ interface HomeViewProps {
   onSelectProduct: (product: GearProduct) => void;
   onQuickAdd: (product: GearProduct) => void;
   onRequireLogin: () => void;
+  serverOnline: boolean;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -32,6 +33,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onSelectProduct,
   onQuickAdd,
   onRequireLogin,
+  serverOnline,
 }) => {
   const [muted, setMuted] = useState(true);
   const inStock = products.filter((p) => p.stock > 0);
@@ -55,7 +57,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
 
-        <div className="order-1 md:order-2 relative rounded-[24px] sm:rounded-[28px] overflow-hidden bg-ink aspect-[4/3] md:aspect-[4/5] max-h-[72vh] md:max-h-[640px] w-full md:justify-self-end">
+        <div className="order-1 md:order-2 relative rounded-[24px] sm:rounded-[28px] overflow-hidden bg-black aspect-[4/3] md:aspect-[4/5] max-h-[72vh] md:max-h-[640px] w-full md:justify-self-end">
           <video
             src={HERO_MEDIA.WRESTLING_VIDEO}
             poster={HERO_MEDIA.HERO_FALLBACK_IMAGE}
@@ -103,7 +105,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
       )}
 
-      <ContactCard t={t} session={session} botUrl={botUrl} onRequireLogin={onRequireLogin} />
+      <ContactCard t={t} session={session} botUrl={botUrl} onRequireLogin={onRequireLogin} serverOnline={serverOnline} />
     </div>
   );
 };

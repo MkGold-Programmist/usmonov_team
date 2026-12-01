@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, where, Timestamp } from 'firebase/firestore';
-import { db } from '../firebase';
+import { getDb } from '../firebase';
 import { API_BASE, api } from './api';
 import type { GearProduct } from '../utils/storeLogic';
 import { INITIAL_PRODUCTS } from '../data/seedData';
@@ -18,7 +17,7 @@ function readCache(): GearProduct[] {
 }
 
 function toIso(v: unknown): string {
-  if (v instanceof Timestamp) return v.toDate().toISOString();
+  if (v && typeof (v as { toDate?: () => Date }).toDate === 'function') return (v as { toDate: () => Date }).toDate().toISOString();
   return typeof v === 'string' ? v : new Date().toISOString();
 }
 
@@ -48,7 +47,9 @@ export function useCatalog(): { products: GearProduct[]; live: boolean } {
       }
     };
 
-    const useFirestore = () => {
+    const useFirestore = async () => {
+      const [{ collection, onSnapshot, query, where }, db] = await Promise.all([import('firebase/firestore'), getDb()]);
+      if (cancelled) return;
       const q = query(collection(db, 'products'), where('price', '>=', 0));
       unsubFirestore = onSnapshot(
         q,
@@ -89,7 +90,7 @@ export function useCatalog(): { products: GearProduct[]; live: boolean } {
         }
       })
       .catch(() => {
-        if (!cancelled) useFirestore();
+        if (!cancelled) void useFirestore().catch(() => setLive(false));
       });
 
     return () => {

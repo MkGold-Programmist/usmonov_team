@@ -9,10 +9,11 @@ interface ContactCardProps {
   session: StoredSession | null;
   botUrl: string;
   onRequireLogin: () => void;
+  serverOnline: boolean;
 }
 
 /** Message to the owner: verified users write right here, others go to the bot or call. */
-export const ContactCard: React.FC<ContactCardProps> = ({ t, session, botUrl, onRequireLogin }) => {
+export const ContactCard: React.FC<ContactCardProps> = ({ t, session, botUrl, onRequireLogin, serverOnline }) => {
   const [body, setBody] = useState('');
   const [honeypot, setHoneypot] = useState('');
   const [busy, setBusy] = useState(false);
@@ -20,6 +21,10 @@ export const ContactCard: React.FC<ContactCardProps> = ({ t, session, botUrl, on
   const [error, setError] = useState<string | null>(null);
 
   const send = async () => {
+    if (!serverOnline) {
+      openExternal(`${CLUB_CONTACT.whatsappUrl}?text=${encodeURIComponent(body.trim())}`);
+      return;
+    }
     if (!session) {
       onRequireLogin();
       return;
@@ -38,12 +43,12 @@ export const ContactCard: React.FC<ContactCardProps> = ({ t, session, botUrl, on
   };
 
   return (
-    <section id="contact" className="rounded-[24px] sm:rounded-[28px] bg-ink text-white p-5 sm:p-10 grid md:grid-cols-2 gap-8">
+    <section id="contact" className="rounded-[24px] sm:rounded-[28px] bg-ink-fixed text-white p-5 sm:p-10 grid md:grid-cols-2 gap-8">
       <div>
         <h2 className="text-xl sm:text-3xl font-semibold">{t.contactTitle}</h2>
         <p className="mt-3 text-white/70 leading-relaxed max-w-md">{t.contactLead}</p>
         <div className="mt-5 grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5">
-          <a href={CLUB_CONTACT.phoneHref} className="btn bg-white text-ink hover:bg-white/90">
+          <a href={CLUB_CONTACT.phoneHref} className="btn bg-white text-[#0D0D0F] hover:bg-white/90">
             <Phone className="w-4 h-4" />
             <span className="tabular">{CLUB_CONTACT.phoneFormatted}</span>
           </a>
@@ -89,12 +94,12 @@ export const ContactCard: React.FC<ContactCardProps> = ({ t, session, botUrl, on
             {error && <p className="text-sm text-[#FF8A90]">{error}</p>}
             <button
               type="button"
-              disabled={busy || (session !== null && body.trim().length < 3)}
+              disabled={busy || ((session !== null || !serverOnline) && body.trim().length < 3)}
               onClick={send}
               className="btn btn-red"
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-              {session ? t.sendMessage : t.loginTitle}
+              {!serverOnline ? t.sendWhatsApp : session ? t.sendMessage : t.loginTitle}
             </button>
           </>
         )}

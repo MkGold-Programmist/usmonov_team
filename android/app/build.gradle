@@ -16,8 +16,8 @@ android {
         applicationId "com.usmonovteam.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode((System.getenv('APP_VERSION_CODE') ?: '2') as int)
-        versionName System.getenv('APP_VERSION_NAME') ?: "1.1.0"
+        versionCode((System.getenv('APP_VERSION_CODE') ?: '3') as int)
+        versionName System.getenv('APP_VERSION_NAME') ?: "1.2.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

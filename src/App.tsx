@@ -13,6 +13,8 @@ import { CartSheet } from './components/CartSheet';
 import { AuthSheet } from './components/AuthSheet';
 import { LogoMark } from './components/ProductVisual';
 import { LanguageSwitch } from './components/LanguageSwitch';
+import { ThemeToggle } from './components/ThemeToggle';
+import { useTheme } from './lib/useTheme';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
 export type ActiveTab = 'home' | 'gym' | 'shop' | 'profile';
@@ -43,6 +45,7 @@ export default function App() {
     return saved === 'tj' || saved === 'en' ? saved : 'ru';
   });
   const t = TRANSLATIONS[lang];
+  const { theme, toggle: toggleTheme } = useTheme();
 
   const initialUrl = useMemo(readUrlState, []);
   const [tab, setTab] = useState<ActiveTab>(initialUrl.tab);
@@ -57,6 +60,8 @@ export default function App() {
   const [afterLogin, setAfterLogin] = useState<'cart' | null>(null);
   const [session, setSession] = useState<StoredSession | null>(loadSession);
   const [config, setConfig] = useState({ smsEnabled: false, botUsername: CLUB_CONTACT.botUsername });
+  /** null = checking, false = API server unreachable (orders go via WhatsApp/Telegram) */
+  const [serverOnline, setServerOnline] = useState<boolean | null>(null);
 
   const botUrl = `https://t.me/${config.botUsername.replace(/^@/, '')}`;
 
@@ -102,8 +107,11 @@ export default function App() {
     void initNativeShell();
 
     api<{ smsEnabled: boolean; botUsername: string }>('/api/config')
-      .then((c) => setConfig({ smsEnabled: c.smsEnabled, botUsername: c.botUsername || CLUB_CONTACT.botUsername }))
-      .catch(() => {});
+      .then((c) => {
+        setConfig({ smsEnabled: c.smsEnabled, botUsername: c.botUsername || CLUB_CONTACT.botUsername });
+        setServerOnline(true);
+      })
+      .catch(() => setServerOnline(false));
   }, []);
 
   const logout = useCallback(() => {
@@ -235,6 +243,7 @@ export default function App() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2 shrink-0">
+            <ThemeToggle theme={theme} onToggle={toggleTheme} label={theme === 'dark' ? t.themeLight : t.themeDark} />
             <LanguageSwitch lang={lang} onChange={setLang} />
             <button
               type="button"
@@ -263,6 +272,7 @@ export default function App() {
             onSelectProduct={(p) => navigate('shop', p.id)}
             onQuickAdd={quickAdd}
             onRequireLogin={() => requireLogin(null)}
+            serverOnline={serverOnline !== false}
           />
         )}
         {tab === 'gym' && <GymView t={t} botUrl={botUrl} />}
@@ -278,7 +288,14 @@ export default function App() {
           />
         )}
         {tab === 'profile' && (
-          <ProfileView t={t} session={session} onRequireLogin={() => requireLogin(null)} onLogout={logout} />
+          <ProfileView
+            t={t}
+            session={session}
+            serverOnline={serverOnline !== false}
+            botUrl={botUrl}
+            onRequireLogin={() => requireLogin(null)}
+            onLogout={logout}
+          />
         )}
       </main>
 
@@ -356,6 +373,9 @@ export default function App() {
 
       <CartSheet
         open={cartOpen}
+        serverOnline={serverOnline !== false}
+        onServerOffline={() => setServerOnline(false)}
+        botUrl={botUrl}
         items={cart}
         t={t}
         session={session}

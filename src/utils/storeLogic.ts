@@ -212,6 +212,7 @@ export const CLUB_CONTACT = {
   phoneHref: 'tel:+992928838080',
   botUsername: '@UsmonovTeamBot',
   botUrl: 'https://t.me/UsmonovTeamBot',
+  whatsappUrl: 'https://wa.me/992928838080',
   city: 'Худжанд',
 };
 
@@ -550,4 +551,31 @@ export function ensureWritableFetch(target: Record<string, unknown> | null | und
     // Ignore non-configurable environment descriptors
   }
   return false;
+}
+
+/** Plain-text order used when the server is unreachable (sent via WhatsApp/Telegram). */
+export function buildOrderText(params: {
+  items: CartItem[];
+  name: string;
+  phone: string;
+  address: string;
+  comment?: string;
+}): string {
+  const totals = calculateCartTotals(params.items);
+  return [
+    'Заказ UsmonovTeam',
+    ...params.items.map(
+      (i) => `• ${i.product.name} (${i.selectedSize}) × ${i.quantity} = ${formatCurrency(i.product.price * i.quantity)}`
+    ),
+    `Доставка: ${totals.shippingFee === 0 ? 'бесплатно' : formatCurrency(totals.shippingFee)}`,
+    `Итого: ${formatCurrency(totals.total)}`,
+    '',
+    `Имя: ${params.name}`,
+    `Телефон: ${params.phone}`,
+    `Адрес: ${params.address}`,
+    params.comment ? `Комментарий: ${params.comment}` : '',
+  ]
+    .filter((l, idx, arr) => l !== '' || (idx > 0 && arr[idx - 1] !== ''))
+    .join('\n')
+    .trim();
 }
