@@ -8,9 +8,9 @@ import {
   type GearProduct,
   type ProductCategory,
   type ProductInput,
-} from '../utils/storeLogic';
-import { INITIAL_PRODUCTS } from '../data/seedData';
-import { uploadToFirebaseStorage, type FirebaseAdminContext } from './firebaseAdmin';
+} from '../utils/storeLogic.js';
+import { INITIAL_PRODUCTS } from '../data/seedData.js';
+import { uploadToFirebaseStorage, type FirebaseAdminContext } from './firebaseAdmin.js';
 
 export interface CatalogChangeEvent {
   reason: string;
@@ -113,8 +113,15 @@ export abstract class CatalogStore {
       options?.uploadsDir ?? path.join(process.cwd(), 'uploads', 'products')
     );
     this.publicBaseUrl = (options?.publicBaseUrl || '').replace(/\/+$/, '');
-    fs.mkdirSync(this.uploadsDir, { recursive: true });
+    try {
+      fs.mkdirSync(this.uploadsDir, { recursive: true });
+    } catch {
+      // read-only filesystem (serverless): local uploads are not used there
+    }
   }
+
+  /** Reloads the catalog if the cached copy is older than `maxAgeMs` (serverless mode). */
+  async refresh(_maxAgeMs = 5000): Promise<void> {}
 
   /** Resolves when the first authoritative snapshot is loaded. */
   abstract ready(): Promise<void>;
@@ -399,15 +406,43 @@ export class FirestoreCatalogStore extends CatalogStore {
   private readonly ctx: FirebaseAdminContext;
   private readyPromise: Promise<void>;
   private storageAvailable = true;
+  private readonly realtime: boolean;
+  private loadedAt = 0;
+  private loading: Promise<void> | null = null;
 
+  /**
+   * @param options.realtime true (long-running server): keep a live snapshot listener.
+   *                         false (serverless): load on demand with a short cache.
+   */
   constructor(
     ctx: FirebaseAdminContext,
-    options?: { uploadsDir?: string; publicBaseUrl?: string; seedProducts?: GearProduct[] }
+    options?: { uploadsDir?: string; publicBaseUrl?: string; seedProducts?: GearProduct[]; realtime?: boolean }
   ) {
     super(options);
     this.ctx = ctx;
     this.db = ctx.db;
+    this.realtime = options?.realtime ?? true;
     this.readyPromise = this.init(options?.seedProducts ?? INITIAL_PRODUCTS);
+  }
+
+  private async loadOnce(): Promise<void> {
+    const snap = await this.db.collection(PRODUCTS_COLLECTION).get();
+    this.products = snap.docs
+      .map((d) => fromFirestoreDoc(d.id, d.data()))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    this.loadedAt = Date.now();
+  }
+
+  async refresh(maxAgeMs = 5000): Promise<void> {
+    if (this.realtime) return;
+    await this.readyPromise;
+    if (Date.now() - this.loadedAt < maxAgeMs) return;
+    if (!this.loading) {
+      this.loading = this.loadOnce().finally(() => {
+        this.loading = null;
+      });
+    }
+    await this.loading;
   }
 
   private async init(seedProducts: GearProduct[]): Promise<void> {
@@ -420,6 +455,11 @@ export class FirestoreCatalogStore extends CatalogStore {
       }
       await batch.commit();
       console.log(`Firestore: каталог был пуст — загружено ${seedProducts.length} стартовых товаров.`);
+    }
+
+    if (!this.realtime) {
+      await this.loadOnce();
+      return;
     }
 
     await new Promise<void>((resolve) => {
@@ -505,6 +545,7 @@ export class FirestoreCatalogStore extends CatalogStore {
           tx.update(snap.ref, { stock: stock - need, updatedBy: 'order_checkout', updatedAt: nowTs });
         });
       });
+      this.loadedAt = 0; // stock changed: reload on next refresh
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Ошибка резерва товара.' };
@@ -523,5 +564,6 @@ export class FirestoreCatalogStore extends CatalogStore {
         tx.update(snap.ref, { stock: stock + qty, updatedAt: Timestamp.now() });
       });
     });
+    this.loadedAt = 0;
   }
 }

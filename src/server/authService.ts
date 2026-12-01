@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { validateHumanName, validatePhone } from '../utils/storeLogic';
-import type { DocStore } from './docStore';
+import { validateHumanName, validatePhone } from '../utils/storeLogic.js';
+import type { DocStore } from './docStore.js';
 
 export interface CustomerSession {
   /** Phone digits in E.164 without "+", used as the customer id */
@@ -24,32 +24,23 @@ export interface BlockRecord {
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const LOGIN_TTL_MS = 10 * 60 * 1000;
 
-/** Sliding-window in-memory rate limiter. */
-export class RateLimiter {
-  private hits = new Map<string, number[]>();
-  constructor(private readonly limit: number, private readonly windowMs: number) {}
-
-  /** Returns true if the action is allowed (and records it). */
-  hit(key: string, now = Date.now()): boolean {
-    const arr = (this.hits.get(key) || []).filter((t) => now - t < this.windowMs);
-    if (arr.length >= this.limit) {
-      this.hits.set(key, arr);
-      return false;
-    }
-    arr.push(now);
-    this.hits.set(key, arr);
-    if (this.hits.size > 50000) this.hits.clear();
-    return true;
-  }
-}
-
 function b64url(buf: Buffer | string): string {
   return Buffer.from(buf).toString('base64url');
 }
 
-export function loadOrCreateSecret(): string {
+/**
+ * Session signing secret:
+ * 1) SESSION_SECRET env;
+ * 2) derived from a stable server secret (Firebase private key / bot token) — needed on serverless
+ *    hosting where every instance must sign and verify with the same key;
+ * 3) a random secret persisted in data/.session_secret (long-running server).
+ */
+export function loadOrCreateSecret(stableMaterial?: string): string {
   const fromEnv = process.env.SESSION_SECRET?.trim();
   if (fromEnv && fromEnv.length >= 32) return fromEnv;
+  if (stableMaterial) {
+    return crypto.createHmac('sha256', 'usmonovteam-session-v1').update(stableMaterial).digest('hex');
+  }
   const file = path.join(process.cwd(), 'data', '.session_secret');
   try {
     const existing = fs.readFileSync(file, 'utf-8').trim();
@@ -58,12 +49,16 @@ export function loadOrCreateSecret(): string {
     // create below
   }
   const generated = crypto.randomBytes(48).toString('hex');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, generated, { mode: 0o600 });
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, generated, { mode: 0o600 });
+  } catch {
+    // read-only filesystem: sessions last until restart
+  }
   return generated;
 }
 
-type LoginRequest = {
+export type LoginRequest = {
   createdAt: number;
   name: string;
   status: 'pending' | 'verified' | 'rejected';
@@ -73,10 +68,10 @@ type LoginRequest = {
 
 export class AuthService {
   private readonly secret: string;
-  private readonly loginRequests = new Map<string, LoginRequest>();
 
   constructor(
     private readonly blocklist: DocStore<BlockRecord>,
+    private readonly logins: DocStore<LoginRequest>,
     options?: { secret?: string }
   ) {
     this.secret = options?.secret ?? loadOrCreateSecret();
@@ -166,31 +161,32 @@ export class AuthService {
   // ------------------------------------------------- Telegram phone sign-in
 
   /** Starts a Telegram login: returns a one-time token for t.me/<bot>?start=login_<token>. */
-  startTelegramLogin(rawName: string, now = Date.now()): { ok: true; token: string } | { ok: false; error: string } {
+  async startTelegramLogin(
+    rawName: string,
+    now = Date.now()
+  ): Promise<{ ok: true; token: string } | { ok: false; error: string }> {
     const nameCheck = validateHumanName(String(rawName || ''));
     if (!nameCheck.valid || !nameCheck.normalized) {
       return { ok: false, error: nameCheck.error || 'Введите настоящее имя.' };
     }
-    this.gcLogins(now);
-    if (this.loginRequests.size > 5000) {
-      return { ok: false, error: 'Сервер перегружен, попробуйте через минуту.' };
-    }
     const token = crypto.randomBytes(12).toString('base64url');
-    this.loginRequests.set(token, { createdAt: now, name: nameCheck.normalized, status: 'pending' });
+    await this.logins.set(token, { createdAt: now, name: nameCheck.normalized, status: 'pending' });
     return { ok: true, token };
   }
 
-  getTelegramLogin(token: string, now = Date.now()): LoginRequest | null {
-    const req = this.loginRequests.get(String(token || ''));
+  async getTelegramLogin(token: string, now = Date.now()): Promise<LoginRequest | null> {
+    const id = String(token || '');
+    if (!/^[A-Za-z0-9_-]{8,40}$/.test(id)) return null;
+    const req = await this.logins.get(id);
     if (!req || now - req.createdAt > LOGIN_TTL_MS) return null;
     return req;
   }
 
-  /** Consumes a verified login (single use) and returns the session token. */
-  consumeTelegramLogin(token: string): LoginRequest | null {
-    const req = this.getTelegramLogin(token);
+  /** Consumes a verified/rejected login (single use). Pending logins are returned untouched. */
+  async consumeTelegramLogin(token: string): Promise<LoginRequest | null> {
+    const req = await this.getTelegramLogin(token);
     if (!req || req.status === 'pending') return req;
-    this.loginRequests.delete(token);
+    await this.logins.delete(token);
     return req;
   }
 
@@ -203,7 +199,7 @@ export class AuthService {
     contact: { phone_number: string; user_id?: number },
     fromId: number
   ): Promise<{ ok: true; name: string; phone: string } | { ok: false; error: string }> {
-    const req = this.getTelegramLogin(token);
+    const req = await this.getTelegramLogin(token);
     if (!req || req.status !== 'pending') {
       return { ok: false, error: 'Ссылка для входа устарела. Нажмите «Войти через Telegram» на сайте ещё раз.' };
     }
@@ -213,29 +209,25 @@ export class AuthService {
     const raw = contact.phone_number.startsWith('+') ? contact.phone_number : `+${contact.phone_number}`;
     const phoneCheck = validatePhone(raw);
     if (!phoneCheck.valid || !phoneCheck.formatted || !phoneCheck.digits) {
-      req.status = 'rejected';
-      req.error = phoneCheck.error;
+      await this.logins.set(token, { ...req, status: 'rejected', error: phoneCheck.error });
       return { ok: false, error: phoneCheck.error || 'Некорректный номер.' };
     }
     if (await this.isBlocked(phoneCheck.digits, fromId)) {
-      req.status = 'rejected';
-      req.error = 'Этот номер заблокирован владельцем магазина.';
-      return { ok: false, error: req.error };
+      const error = 'Этот номер заблокирован владельцем магазина.';
+      await this.logins.set(token, { ...req, status: 'rejected', error });
+      return { ok: false, error };
     }
-    req.status = 'verified';
-    req.session = this.issueSession({
-      sub: phoneCheck.digits,
-      phone: phoneCheck.formatted,
-      name: req.name,
-      via: 'telegram',
-      tg: fromId,
+    await this.logins.set(token, {
+      ...req,
+      status: 'verified',
+      session: this.issueSession({
+        sub: phoneCheck.digits,
+        phone: phoneCheck.formatted,
+        name: req.name,
+        via: 'telegram',
+        tg: fromId,
+      }),
     });
     return { ok: true, name: req.name, phone: phoneCheck.formatted };
-  }
-
-  private gcLogins(now: number): void {
-    for (const [k, v] of this.loginRequests) {
-      if (now - v.createdAt > LOGIN_TTL_MS) this.loginRequests.delete(k);
-    }
   }
 }

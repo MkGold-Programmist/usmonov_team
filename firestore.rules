@@ -1,6 +1,8 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Server-only collections (written by the server with firebase-admin, closed to clients):
+    // shop_orders, blocklist, bot_sessions, auth_logins, rate_limits.
     // Pillar 1 & Phase 4.1: Global Safety Net (Default Deny)
     match /{document=**} {
       allow read, write: if false;

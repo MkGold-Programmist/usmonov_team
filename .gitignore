@@ -26,3 +26,4 @@ ios/App/output/
 # Local build outputs
 release/
 android/local.properties
+.vercel

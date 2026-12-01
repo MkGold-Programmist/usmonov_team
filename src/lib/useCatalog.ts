@@ -73,9 +73,15 @@ export function useCatalog(): { products: GearProduct[]; live: boolean } {
       );
     };
 
-    api<{ products: GearProduct[] }>('/api/products')
+    api<{ products: GearProduct[]; stream?: boolean }>('/api/products')
       .then((data) => {
         apply(data.products);
+        if (cancelled) return;
+        if (data.stream === false) {
+          // Serverless hosting (Vercel): live updates come straight from Firestore
+          void useFirestore().catch(() => setLive(false));
+          return;
+        }
         if (typeof EventSource !== 'undefined') {
           es = new EventSource(`${API_BASE}/api/products/stream`);
           es.addEventListener('catalog', (event) => {
