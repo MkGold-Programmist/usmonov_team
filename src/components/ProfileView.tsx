@@ -4,6 +4,7 @@ import { CLUB_CONTACT, formatCurrency } from '../utils/storeLogic';
 import type { TranslationStrings } from '../utils/i18n';
 import { api, ApiError, openExternal, type StoredSession } from '../lib/api';
 import { PWAInstallButton } from './PWAInstallButton';
+import { AppDownloadCard, showAppDownload } from './AppDownload';
 
 interface OrderSummary {
   id: string;
@@ -102,8 +103,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ t, session, onRequireL
             </div>
           )}
         </section>
-        <div className="mt-6 flex justify-center">
-          <PWAInstallButton label={t.installApp} />
+        <div className="mt-6">
+          {showAppDownload() ? <AppDownloadCard t={t} /> : <div className="flex justify-center"><PWAInstallButton label={t.installApp} /></div>}
         </div>
       </div>
     );
@@ -157,7 +158,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ t, session, onRequireL
         )}
       </section>
 
-      <PWAInstallButton label={t.installApp} />
+      {showAppDownload() ? <AppDownloadCard t={t} /> : <PWAInstallButton label={t.installApp} />}
     </div>
   );
 };
