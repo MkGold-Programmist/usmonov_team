@@ -4,6 +4,7 @@ import { BLUEPRINT_CONSTRAINTS, filterAndSortProducts, formatCurrency, type Gear
 import { CATEGORY_LABELS, type AppLanguage, type TranslationStrings } from '../utils/i18n';
 import { ProductCard, StockNote } from './ProductCard';
 import { ProductVisual } from './ProductVisual';
+import { Reveal } from './Reveal';
 
 interface GearsViewProps {
   products: GearProduct[];
@@ -85,15 +86,16 @@ function Catalog({ products, lang, t, onSelectProduct, onQuickAdd }: GearsViewPr
       ) : (
         <div className="mt-6 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-7 sm:gap-x-5">
           {visible.map((p, i) => (
-            <ProductCard
-              key={p.id}
-              product={p}
-              categoryLabel={labels[p.category] || p.category}
-              t={t}
-              eager={i < 4}
-              onOpen={onSelectProduct}
-              onQuickAdd={onQuickAdd}
-            />
+            <Reveal key={p.id} delay={(i % 4) * 70}>
+              <ProductCard
+                product={p}
+                categoryLabel={labels[p.category] || p.category}
+                t={t}
+                eager={i < 4}
+                onOpen={onSelectProduct}
+                onQuickAdd={onQuickAdd}
+              />
+            </Reveal>
           ))}
         </div>
       )}

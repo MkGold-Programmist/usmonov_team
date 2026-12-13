@@ -270,13 +270,18 @@ export default function App() {
             >
               <ShoppingCart className="w-4 h-4" />
               {t.cart}
-              {cartCount > 0 && <span className="tabular rounded-full bg-red px-2 text-[12px] leading-5">{cartCount}</span>}
+              {cartCount > 0 && (
+                <span key={cartCount} className="bump tabular rounded-full bg-red px-2 text-[12px] leading-5">
+                  {cartCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
       </header>
 
       <main className="flex-1 w-full min-w-0 max-w-[1200px] mx-auto px-5 sm:px-6 pt-4 sm:pt-8 md:pt-10">
+        <div key={`${tab}:${productId || ''}`} className="page-in">
         {tab === 'home' && (
           <HomeView
             products={products}
@@ -314,6 +319,7 @@ export default function App() {
             onLogout={logout}
           />
         )}
+        </div>
       </main>
 
       <footer className="mt-12 md:mt-16 w-full bg-surface pb-[calc(76px+env(safe-area-inset-bottom))] lg:pb-0">
@@ -385,13 +391,16 @@ export default function App() {
                 }`}
               >
                 <span
-                  className={`relative flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
-                    active ? 'bg-ink/[0.07]' : ''
+                  className={`relative flex items-center justify-center w-12 h-7 rounded-full transition-[background-color,transform] duration-300 ease-out-expo ${
+                    active ? 'bg-ink/[0.08] scale-105' : 'scale-100'
                   }`}
                 >
                   <Icon className="w-[21px] h-[21px]" strokeWidth={active ? 2.2 : 1.8} />
                   {isCart && cartCount > 0 && (
-                    <span className="absolute -top-1 right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-red text-white text-[10px] leading-[17px] text-center tabular">
+                    <span
+                      key={cartCount}
+                      className="bump absolute -top-1 right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-red text-white text-[10px] leading-[17px] text-center tabular"
+                    >
                       {cartCount}
                     </span>
                   )}

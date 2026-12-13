@@ -22,7 +22,7 @@ interface ProductCardProps {
 export const ProductCard: React.FC<ProductCardProps> = ({ product, categoryLabel, t, onOpen, onQuickAdd, eager }) => {
   const soldOut = product.stock <= 0;
   return (
-    <article className="group relative flex flex-col">
+    <article className="lift group relative flex flex-col">
       <button
         type="button"
         onClick={() => onOpen(product)}
@@ -33,7 +33,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, categoryLabel
           imageKey={product.imageKey}
           alt={product.name}
           eager={eager}
-          className={`transition-transform duration-300 group-hover:scale-[1.02] ${soldOut ? 'opacity-50' : ''}`}
+          className={`transition-transform duration-500 ease-out-expo group-hover:scale-[1.04] ${soldOut ? 'opacity-50' : ''}`}
         />
       </button>
 
@@ -42,7 +42,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, categoryLabel
           type="button"
           onClick={() => onQuickAdd(product)}
           aria-label={`${t.addToCart}: ${product.name}`}
-          className="absolute right-2.5 top-2.5 w-10 h-10 rounded-full bg-surface text-ink flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-ink hover:text-on-ink transition-colors"
+          className="absolute right-2.5 top-2.5 w-10 h-10 rounded-full bg-surface text-ink flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-ink hover:text-on-ink transition-[background-color,color,transform] duration-300 hover:rotate-90 active:scale-90"
         >
           <Plus className="w-5 h-5" />
         </button>
