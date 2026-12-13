@@ -3,6 +3,7 @@
  * On Vercel the same API runs as a serverless function: see api/index.ts.
  */
 import express from 'express';
+import compression from 'compression';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { createApp, createServices } from './src/server/app.js';
@@ -13,7 +14,10 @@ dotenv.config();
 
 const PORT = Number(process.env.PORT) || 3000;
 const services = createServices({ serverless: false });
-const app = createApp(services);
+const app = express();
+// gzip for the website and API (Vercel compresses on its own)
+app.use(compression({ filter: (req, res) => !req.path.endsWith('/stream') && compression.filter(req, res) }));
+app.use(createApp(services));
 
 for (const w of services.warnings) console.warn(`⚠️  ${w}`);
 console.log(

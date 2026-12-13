@@ -1,27 +1,28 @@
-import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import firebaseConfig from '../firebase-applet-config.json';
 
 /**
- * Firebase is loaded lazily: the catalog normally comes from our server, so the
- * Firestore/Auth SDKs are only downloaded when they are actually needed.
+ * Firebase is loaded only on demand: the catalog normally comes from our server, so none of the
+ * Firebase SDK is part of the first download. It is used for the offline catalog fallback
+ * (Firestore) and optional SMS sign-in (Auth).
  */
-function app(): FirebaseApp {
+async function app() {
+  const { initializeApp, getApps } = await import('firebase/app');
   return getApps()[0] || initializeApp(firebaseConfig);
 }
 
 export async function getDb() {
-  const { initializeFirestore, getFirestore } = await import('firebase/firestore');
+  const [{ initializeFirestore, getFirestore }, firebaseApp] = await Promise.all([import('firebase/firestore'), app()]);
   try {
-    return initializeFirestore(app(), { experimentalForceLongPolling: true }, firebaseConfig.firestoreDatabaseId);
+    return initializeFirestore(firebaseApp, { experimentalForceLongPolling: true }, firebaseConfig.firestoreDatabaseId);
   } catch {
-    return getFirestore(app(), firebaseConfig.firestoreDatabaseId);
+    return getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
   }
 }
 
 /** Used only for SMS phone verification (Firebase Phone Auth). */
 export async function getFirebaseAuth() {
-  const mod = await import('firebase/auth');
-  const auth = mod.getAuth(app());
+  const [mod, firebaseApp] = await Promise.all([import('firebase/auth'), app()]);
+  const auth = mod.getAuth(firebaseApp);
   auth.useDeviceLanguage();
   return { auth, ...mod };
 }

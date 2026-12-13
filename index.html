@@ -86,18 +86,50 @@
     <meta property="og:description" content="Тренировки Пн, Ср, Пт и кросс по субботам. Борцовки, трико и экипировка с доставкой по Худжанду." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/pwa-512x512.png" />
-    <meta name="theme-color" content="#0D0D0F" />
+    <meta name="theme-color" content="#F4F3EF" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="UsmonovTeam" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet" />
-    <!-- Telegram Mini App SDK: lets the shop open inside @UsmonovTeamBot -->
-    <script async src="https://telegram.org/js/telegram-web-app.js?57"></script>
+    <link rel="canonical" href="https://usmonov-team.vercel.app/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SportsActivityLocation",
+        "name": "UsmonovTeam — зал вольной борьбы",
+        "description": "Тренировки по вольной борьбе для детей, юношей и взрослых. Тренер Аъзам Усмонов. Магазин борцовской экипировки.",
+        "url": "https://usmonov-team.vercel.app/",
+        "telephone": "+992928838080",
+        "image": "https://usmonov-team.vercel.app/pwa-512x512.png",
+        "sport": "Freestyle wrestling",
+        "address": { "@type": "PostalAddress", "addressLocality": "Худжанд", "addressCountry": "TJ" },
+        "openingHoursSpecification": [
+          { "@type": "OpeningHoursSpecification", "dayOfWeek": ["Monday", "Wednesday", "Friday"], "opens": "16:00", "closes": "21:00" }
+        ],
+        "sameAs": ["https://t.me/UsmonovTeamBot"]
+      }
+    </script>
+    <link rel="preload" as="image" href="/assets/images/hero_poster.webp" fetchpriority="high" />
+    <script>
+      // Telegram Mini App SDK is loaded only when the page is opened inside Telegram
+      (function () {
+        var inTelegram = /tgWebApp/.test(location.hash + location.search) || !!window.TelegramWebviewProxy;
+        if (!inTelegram) return;
+        var s = document.createElement('script');
+        s.src = 'https://telegram.org/js/telegram-web-app.js?57';
+        s.async = true;
+        s.onload = function () {
+          try {
+            window.Telegram.WebApp.ready();
+            window.Telegram.WebApp.expand();
+          } catch (e) {}
+          window.dispatchEvent(new Event('tg-ready'));
+        };
+        document.head.appendChild(s);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

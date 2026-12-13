@@ -50,7 +50,8 @@ export interface StoredOrder {
 }
 
 export interface OrderNotifier {
-  notifyOwnerNewOrder(id: string, order: StoredOrder): Promise<void>;
+  /** Resolves true when at least one owner received the notification. */
+  notifyOwnerNewOrder(id: string, order: StoredOrder): Promise<boolean>;
   notifyCustomer(order: StoredOrder, text: string): Promise<void>;
 }
 
@@ -64,7 +65,7 @@ export interface PlaceOrderInput {
 }
 
 export type PlaceOrderResult =
-  | { ok: true; id: string; order: StoredOrder }
+  | { ok: true; id: string; order: StoredOrder; ownerNotified: boolean }
   | { ok: false; status: number; error: string };
 
 const MAX_LINES = 20;
@@ -220,11 +221,14 @@ export class OrderService {
       return { ok: false, status: 500, error: 'Не удалось сохранить заказ. Попробуйте ещё раз.' };
     }
 
-    await this.notifier?.notifyOwnerNewOrder(id, order).catch((err) => {
-      console.error('Owner notification failed:', err instanceof Error ? err.message : err);
-    });
+    const ownerNotified = this.notifier
+      ? await this.notifier.notifyOwnerNewOrder(id, order).catch((err) => {
+          console.error('Owner notification failed:', err instanceof Error ? err.message : err);
+          return false;
+        })
+      : false;
 
-    return { ok: true, id, order };
+    return { ok: true, id, order, ownerNotified };
   }
 
   async listForCustomer(sub: string): Promise<Array<StoredOrder & { id: string }>> {

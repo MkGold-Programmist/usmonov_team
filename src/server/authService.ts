@@ -60,6 +60,8 @@ export function loadOrCreateSecret(stableMaterial?: string): string {
 
 export type LoginRequest = {
   createdAt: number;
+  /** For a Firestore TTL policy on auth_logins */
+  expiresAt?: Date;
   name: string;
   status: 'pending' | 'verified' | 'rejected';
   session?: string;
@@ -170,7 +172,12 @@ export class AuthService {
       return { ok: false, error: nameCheck.error || 'Введите настоящее имя.' };
     }
     const token = crypto.randomBytes(12).toString('base64url');
-    await this.logins.set(token, { createdAt: now, name: nameCheck.normalized, status: 'pending' });
+    await this.logins.set(token, {
+      createdAt: now,
+      expiresAt: new Date(now + LOGIN_TTL_MS),
+      name: nameCheck.normalized,
+      status: 'pending',
+    });
     return { ok: true, token };
   }
 
@@ -178,7 +185,11 @@ export class AuthService {
     const id = String(token || '');
     if (!/^[A-Za-z0-9_-]{8,40}$/.test(id)) return null;
     const req = await this.logins.get(id);
-    if (!req || now - req.createdAt > LOGIN_TTL_MS) return null;
+    if (!req) return null;
+    if (now - req.createdAt > LOGIN_TTL_MS) {
+      await this.logins.delete(id).catch(() => {});
+      return null;
+    }
     return req;
   }
 

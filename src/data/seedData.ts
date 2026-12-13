@@ -1,8 +1,8 @@
 import type { GearProduct, SportCourse } from '../utils/storeLogic.js';
 
 export const HERO_MEDIA = {
-  WRESTLING_VIDEO: '/assets/aistudio/video_2026-11-24_20-13-43_214f8687.mp4',
-  HERO_FALLBACK_IMAGE: '/assets/images/hero_poster.jpg',
+  WRESTLING_VIDEO: '/assets/video/training.mp4',
+  HERO_FALLBACK_IMAGE: '/assets/images/hero_poster.webp',
   GYM_PHOTO: '/assets/images/gym_frame.jpg',
 };
 

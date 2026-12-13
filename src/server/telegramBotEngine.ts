@@ -107,7 +107,8 @@ export interface TelegramUpdate {
 }
 
 export interface TelegramTransport {
-  sendMessage: (chatId: number | string, text: string, replyMarkup?: TelegramReplyMarkup) => Promise<void>;
+  /** Resolves false when Telegram refused the message (so callers never claim "sent" when it was not). */
+  sendMessage: (chatId: number | string, text: string, replyMarkup?: TelegramReplyMarkup) => Promise<void | boolean>;
   sendPhoto?: (
     chatId: number | string,
     photoUrl: string,
@@ -145,6 +146,10 @@ export type ClientSession = {
   draftMessage?: string;
   loginToken?: string;
 };
+
+/** Stored dialog state. `expiresAt` lets a Firestore TTL policy delete it (it holds a name and phone). */
+export type SessionRecord = { data: AdminSession | ClientSession; updatedAt: number; expiresAt?: Date };
+const SESSION_TTL_MS = 24 * 3600_000;
 
 const ITEMS_PER_PAGE = 6;
 const CLIENT_PAGE = 5;
@@ -210,7 +215,7 @@ export class TelegramBotEngine implements OrderNotifier {
   private readonly ownerIds: string[];
   private readonly appUrl: string;
   /** Dialog state lives in a store so it survives serverless cold starts. */
-  private readonly sessions: DocStore<{ data: AdminSession | ClientSession; updatedAt: number }>;
+  private readonly sessions: DocStore<SessionRecord>;
   private readonly messageBurst: RateLimit;
   private readonly messageDaily: RateLimit;
   private readonly photoMode: 'upload' | 'telegram';
@@ -223,7 +228,7 @@ export class TelegramBotEngine implements OrderNotifier {
     ownerIds?: string[];
     appUrl?: string;
     /** Dialog state store (Firestore on serverless; memory by default). */
-    sessions?: DocStore<{ data: AdminSession | ClientSession; updatedAt: number }>;
+    sessions?: DocStore<SessionRecord>;
     limiter?: LimiterFactory;
     /** 'upload': save photos to Storage/disk; 'telegram': keep them in Telegram and proxy via /api/photo */
     photoMode?: 'upload' | 'telegram';
@@ -244,23 +249,25 @@ export class TelegramBotEngine implements OrderNotifier {
   // Dialog state helpers (expire after 24 h of inactivity)
   private async getAdmin(id: number): Promise<AdminSession> {
     const rec = await this.sessions.get(`admin_${id}`);
-    if (!rec || Date.now() - rec.updatedAt > 24 * 3600_000) return { mode: 'idle' };
+    if (rec && Date.now() - rec.updatedAt > SESSION_TTL_MS) await this.sessions.delete(`admin_${id}`);
+    if (!rec || Date.now() - rec.updatedAt > SESSION_TTL_MS) return { mode: 'idle' };
     return rec.data as AdminSession;
   }
 
   private async setAdmin(id: number, data: AdminSession): Promise<void> {
     if (data.mode === 'idle') await this.sessions.delete(`admin_${id}`);
-    else await this.sessions.set(`admin_${id}`, { data, updatedAt: Date.now() });
+    else await this.sessions.set(`admin_${id}`, { data, updatedAt: Date.now(), expiresAt: new Date(Date.now() + SESSION_TTL_MS) });
   }
 
   private async getClient(id: number): Promise<ClientSession | undefined> {
     const rec = await this.sessions.get(`client_${id}`);
-    if (!rec || Date.now() - rec.updatedAt > 24 * 3600_000) return undefined;
+    if (rec && Date.now() - rec.updatedAt > SESSION_TTL_MS) await this.sessions.delete(`client_${id}`);
+    if (!rec || Date.now() - rec.updatedAt > SESSION_TTL_MS) return undefined;
     return rec.data as ClientSession;
   }
 
   private async setClient(id: number, data: ClientSession): Promise<void> {
-    await this.sessions.set(`client_${id}`, { data, updatedAt: Date.now() });
+    await this.sessions.set(`client_${id}`, { data, updatedAt: Date.now(), expiresAt: new Date(Date.now() + SESSION_TTL_MS) });
   }
 
   public isOwner(id: number | string | undefined): boolean {
@@ -275,14 +282,16 @@ export class TelegramBotEngine implements OrderNotifier {
     if (update.message) {
       const msg = update.message;
       const fromId = msg.from?.id;
-      if (!fromId || msg.from?.is_bot || msg.chat.type !== 'private') return;
+      // Only one-to-one chats where the chat is the sender (no groups, channels, business or bot chats)
+      if (!fromId || msg.from?.is_bot || msg.chat.type !== 'private' || msg.chat.id !== fromId) return;
       if (this.isOwner(fromId)) await this.handleOwnerMessage(msg, fromId, msg.chat.id);
       else await this.handleClientMessage(msg, fromId, msg.chat.id);
     }
   }
 
-  private async send(chatId: number | string, text: string, markup?: TelegramReplyMarkup) {
-    await this.transport.sendMessage(chatId, text, markup);
+  private async send(chatId: number | string, text: string, markup?: TelegramReplyMarkup): Promise<boolean> {
+    const result = await this.transport.sendMessage(chatId, text, markup);
+    return result !== false;
   }
 
   private async sendOrEdit(chatId: number, text: string, markup: TelegramReplyMarkup, editMessageId?: number) {
@@ -293,10 +302,18 @@ export class TelegramBotEngine implements OrderNotifier {
     }
   }
 
-  private async sendToOwners(text: string, markup?: TelegramReplyMarkup) {
+  /** Returns how many owners actually received the message. */
+  private async sendToOwners(text: string, markup?: TelegramReplyMarkup): Promise<number> {
+    let delivered = 0;
     for (const id of this.ownerIds) {
-      await this.send(id, text, markup).catch(() => {});
+      if (await this.send(id, text, markup).catch(() => false)) delivered++;
     }
+    return delivered;
+  }
+
+  /** Reply button for the owner. Only the numeric id: names can exceed Telegram's 64-byte callback limit. */
+  private replyButton(clientId: number, label = '↩️ Ответить'): TelegramReplyMarkup {
+    return { inline_keyboard: [[{ text: label, callback_data: `r:${clientId}` }]] };
   }
 
   private siteButton(label = '🌐 Открыть сайт', path = ''): TelegramInlineButton | null {
@@ -332,8 +349,8 @@ export class TelegramBotEngine implements OrderNotifier {
     return { inline_keyboard: rows };
   }
 
-  async notifyOwnerNewOrder(id: string, order: StoredOrder): Promise<void> {
-    await this.sendToOwners(formatOrderForOwner(id, order), this.orderActionMarkup(id, order.status));
+  async notifyOwnerNewOrder(id: string, order: StoredOrder): Promise<boolean> {
+    return (await this.sendToOwners(formatOrderForOwner(id, order), this.orderActionMarkup(id, order.status))) > 0;
   }
 
   async notifyCustomer(order: StoredOrder, text: string): Promise<void> {
@@ -506,6 +523,11 @@ export class TelegramBotEngine implements OrderNotifier {
 
   private async handleOwnerMessage(msg: TelegramMessage, ownerId: number, chatId: number): Promise<void> {
     const text = (msg.text || '').trim();
+    // The owner can sign in to the site through Telegram like anyone else
+    if (text.startsWith('/start login_') || msg.contact) {
+      await this.handleClientMessage(msg, ownerId, chatId);
+      return;
+    }
     const session = await this.getAdmin(ownerId);
 
     if (['/start', '/admin', '/menu', '/cancel', OWNER_BTN.cancel].includes(text)) {
@@ -593,9 +615,15 @@ export class TelegramBotEngine implements OrderNotifier {
     }
     if (session.mode === 'reply') {
       if (text.length < 1) return;
-      await this.send(session.clientId, `💬 Ответ от владельца (${CLUB_CONTACT.ownerName}):\n\n${text.slice(0, 3500)}`);
+      const ok = await this.send(session.clientId, `💬 Ответ от владельца (${CLUB_CONTACT.ownerName}):\n\n${text.slice(0, 3500)}`);
       await this.setAdmin(ownerId, { mode: 'idle' });
-      await this.send(chatId, `✅ Ответ отправлен клиенту ${session.clientName}.`, this.getOwnerReplyKeyboard());
+      await this.send(
+        chatId,
+        ok
+          ? '✅ Ответ отправлен клиенту.'
+          : '⚠️ Не доставлено: клиент заблокировал бота или ещё ни разу ему не писал. Позвоните клиенту.',
+        this.getOwnerReplyKeyboard()
+      );
       return;
     }
 
@@ -835,6 +863,11 @@ export class TelegramBotEngine implements OrderNotifier {
 
   private async handleCallbackQuery(query: TelegramCallbackQuery): Promise<void> {
     const fromId = query.from.id;
+    // Buttons only work in the private chat they were sent to
+    if (query.message && (query.message.chat.type !== 'private' || query.message.chat.id !== fromId)) {
+      await this.transport.answerCallbackQuery?.(query.id);
+      return;
+    }
     const chatId = query.message?.chat.id ?? fromId;
     const messageId = query.message?.message_id;
     const data = String(query.data || '');
@@ -860,7 +893,7 @@ export class TelegramBotEngine implements OrderNotifier {
     if (data.startsWith('r:')) {
       const clientId = Number(data.split(':')[1]);
       if (!clientId) return;
-      await this.setAdmin(fromId, { mode: 'reply', clientId, clientName: data.split(':')[2] || 'клиент' });
+      await this.setAdmin(fromId, { mode: 'reply', clientId, clientName: 'клиент' });
       await this.send(chatId, '✍️ Напишите ответ — он придёт клиенту от имени бота. /cancel — отмена.');
       return;
     }
@@ -1219,6 +1252,21 @@ export class TelegramBotEngine implements OrderNotifier {
       return;
     }
     if (text === '/start orders') return this.sendClientOrders(chatId, clientId);
+    // «Записаться на тренировку» on the site
+    if (text === '/start signup') {
+      const request = '🤼 Хочу записаться на тренировку по вольной борьбе.';
+      if (session.name && session.phoneFormatted) {
+        await this.dispatchClientMessageToOwner(clientId, chatId, msg.from, session, request);
+        return;
+      }
+      await this.setClient(clientId, { step: 'name', draftMessage: request });
+      await this.send(
+        chatId,
+        `🤼 Запись на тренировку в зал UsmonovTeam\n\nКак зовут спортсмена? Напишите имя и фамилию.`,
+        { remove_keyboard: true }
+      );
+      return;
+    }
     if (/^Заказ UsmonovTeam/i.test(text)) {
       await this.forwardPastedOrder(clientId, chatId, msg.from, text);
       return;
@@ -1388,7 +1436,7 @@ export class TelegramBotEngine implements OrderNotifier {
     const name = session.name || 'Клиент';
     const phone = session.phoneFormatted || 'не указан';
     const username = fromUser?.username ? `@${fromUser.username}` : '';
-    await this.sendToOwners(
+    const delivered = await this.sendToOwners(
       [
         `✉️ Сообщение от клиента`,
         `━━━━━━━━━━━━━━━━━━━━`,
@@ -1397,13 +1445,15 @@ export class TelegramBotEngine implements OrderNotifier {
         ``,
         messageText,
       ].join('\n'),
-      {
-        inline_keyboard: [
-          [{ text: '↩️ Ответить', callback_data: `r:${clientId}:${name.split(' ')[0].slice(0, 20)}` }],
-        ],
-      }
+      this.replyButton(clientId)
     );
 
+    if (!delivered) {
+      // Keep the draft so the customer can retry
+      await this.setClient(clientId, { ...session, step: 'message', draftMessage: messageText });
+      await this.send(clientChatId, '⚠️ Не удалось доставить владельцу. Пожалуйста, позвоните: ' + CLUB_CONTACT.phoneFormatted, this.getClientReplyKeyboard());
+      return;
+    }
     await this.setClient(clientId, { step: 'idle', name: session.name, phoneFormatted: session.phoneFormatted });
     await this.send(
       clientChatId,
@@ -1422,9 +1472,9 @@ export class TelegramBotEngine implements OrderNotifier {
       await this.send(chatId, '⏳ Анти-спам: подождите немного перед следующим заказом.');
       return;
     }
-    const who = [from?.first_name, from?.last_name].filter(Boolean).join(' ') || 'Клиент';
+    const who = [from?.first_name, from?.last_name].filter(Boolean).join(' ').slice(0, 80) || 'Клиент';
     const username = from?.username ? ` @${from.username}` : '';
-    await this.sendToOwners(
+    const delivered = await this.sendToOwners(
       [
         `🛒 Заказ через Telegram`,
         `━━━━━━━━━━━━━━━━━━━━`,
@@ -1432,8 +1482,12 @@ export class TelegramBotEngine implements OrderNotifier {
         ``,
         text.slice(0, 3000),
       ].join('\n'),
-      { inline_keyboard: [[{ text: '↩️ Ответить клиенту', callback_data: `r:${clientId}:${who.split(' ')[0].slice(0, 20)}` }]] }
+      this.replyButton(clientId, '↩️ Ответить клиенту')
     );
+    if (!delivered) {
+      await this.send(chatId, '⚠️ Не удалось доставить владельцу. Пожалуйста, позвоните: ' + CLUB_CONTACT.phoneFormatted, this.getClientReplyKeyboard());
+      return;
+    }
     await this.send(
       chatId,
       `✅ Заказ передан владельцу (${CLUB_CONTACT.ownerName}). Он свяжется с вами по указанному номеру или ответит здесь.`,
@@ -1442,20 +1496,30 @@ export class TelegramBotEngine implements OrderNotifier {
   }
 
   /** Website/app messages (verified session) forwarded to the owner. */
-  async forwardWebsiteMessage(params: { name: string; phone: string; topic: string; body: string; telegramId?: number }) {
-    await this.sendToOwners(
+  async forwardWebsiteMessage(params: {
+    name: string;
+    phone: string;
+    phoneVerified: boolean;
+    topic: string;
+    body: string;
+    telegramId?: number;
+  }): Promise<boolean> {
+    // Only the body is free text, and it comes last, so it cannot pose as the bot's own lines
+    const topic = params.topic.replace(/[\r\n\u2028\u2029]+/g, ' ').slice(0, 80);
+    const delivered = await this.sendToOwners(
       [
         `✉️ Сообщение с сайта`,
         `━━━━━━━━━━━━━━━━━━━━`,
         `👤 ${params.name}`,
-        `📱 ${params.phone} ✓`,
-        `📌 ${params.topic}`,
+        params.phoneVerified ? `📱 ${params.phone} ✓ (Telegram)` : `📱 ${params.phone} (введён на сайте)`,
+        `📌 ${topic}`,
         ``,
         params.body,
       ].join('\n'),
       params.telegramId
-        ? { inline_keyboard: [[{ text: '↩️ Ответить в Telegram', callback_data: `r:${params.telegramId}:${params.name.split(' ')[0].slice(0, 20)}` }]] }
+        ? this.replyButton(params.telegramId, '↩️ Ответить в Telegram')
         : undefined
     );
+    return delivered > 0;
   }
 }

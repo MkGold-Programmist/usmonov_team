@@ -1,4 +1,5 @@
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { CLUB_CONTACT, validateHumanName, validatePhone, type GearProduct } from '../utils/storeLogic.js';
@@ -8,7 +9,7 @@ import { FileCatalogStore, FirestoreCatalogStore, type CatalogStore } from './ca
 import { FileDocStore, FirestoreDocStore, MemoryDocStore, type DocStore } from './docStore.js';
 import { AuthService, loadOrCreateSecret, type BlockRecord, type CustomerSession, type LoginRequest } from './authService.js';
 import { OrderService, type StoredOrder } from './orderService.js';
-import { TelegramBotEngine, parseOwnerIds, type AdminSession, type ClientSession, type TelegramUpdate } from './telegramBotEngine.js';
+import { TelegramBotEngine, parseOwnerIds, type SessionRecord, type TelegramUpdate } from './telegramBotEngine.js';
 import { firestoreLimiterFactory, memoryLimiterFactory, MemoryRateLimiter, type LimiterFactory } from './rateLimiter.js';
 import { botTokenLooksInvalid, createTelegramTransport, ensureWebhook, getBotToken, getTelegramFileUrl, webhookSecret } from './telegramApi.js';
 
@@ -98,7 +99,7 @@ export function createServices(opts: { serverless: boolean }): Services {
         ownerIds,
         appUrl,
         transport: createTelegramTransport(botToken),
-        sessions: ephemeral<{ data: AdminSession | ClientSession; updatedAt: number }>('bot_sessions'),
+        sessions: ephemeral<SessionRecord>('bot_sessions'),
         limiter,
         photoMode: serverless ? 'telegram' : 'upload',
       })
@@ -122,6 +123,13 @@ export function createServices(opts: { serverless: boolean }): Services {
 }
 
 type AuthedRequest = Request & { session?: CustomerSession };
+
+/** Constant-time string comparison (webhook secret). */
+function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
 
 function publicUser(s: CustomerSession) {
   return { name: s.name, phone: s.phone, via: s.via, telegramLinked: Boolean(s.tg) };
@@ -321,7 +329,9 @@ export function createApp(svc: Services): Express {
   // Product photos uploaded through the bot stay in Telegram; the token never leaves the server
   app.get('/api/photo/:fileId', async (req, res) => {
     const fileId = String(req.params.fileId || '');
-    if (!svc.botToken || !/^[A-Za-z0-9_-]{10,200}$/.test(fileId)) {
+    // Only photos that belong to a product: other files sent to the bot stay private
+    const isProductPhoto = catalog.listProducts().some((p) => p.imageKey === `/api/photo/${fileId}`);
+    if (!svc.botToken || !/^[A-Za-z0-9_-]{10,200}$/.test(fileId) || !isProductPhoto) {
       res.status(404).end();
       return;
     }
@@ -456,7 +466,8 @@ export function createApp(svc: Services): Express {
     res.json({
       ok: true,
       order: { id: result.id, number: o.number, total: o.total, status: o.status, createdAt: o.createdAt },
-      notifiedOwner: Boolean(svc.bot),
+      // The order is saved either way; false means the owner's Telegram did not receive it yet
+      notifiedOwner: result.ownerNotified,
     });
   });
 
@@ -504,7 +515,18 @@ export function createApp(svc: Services): Express {
       res.status(503).json({ ok: false, error: 'Бот временно недоступен. Позвоните: ' + CLUB_CONTACT.phoneFormatted });
       return;
     }
-    await svc.bot.forwardWebsiteMessage({ name: s.name, phone: s.phone, topic, body, telegramId: s.tg });
+    const delivered = await svc.bot.forwardWebsiteMessage({
+      name: s.name,
+      phone: s.phone,
+      phoneVerified: s.via !== 'phone',
+      topic,
+      body,
+      telegramId: s.tg,
+    });
+    if (!delivered) {
+      res.status(502).json({ ok: false, error: 'Сообщение не дошло до владельца. Позвоните: ' + CLUB_CONTACT.phoneFormatted });
+      return;
+    }
     res.json({ ok: true });
   });
 
@@ -515,7 +537,7 @@ export function createApp(svc: Services): Express {
       res.status(503).end();
       return;
     }
-    if (req.get('x-telegram-bot-api-secret-token') !== webhookSecret(svc.botToken)) {
+    if (!safeEqual(req.get('x-telegram-bot-api-secret-token') || '', webhookSecret(svc.botToken))) {
       res.status(401).end();
       return;
     }
