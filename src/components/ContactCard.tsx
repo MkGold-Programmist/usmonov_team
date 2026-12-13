@@ -49,7 +49,8 @@ export const ContactCard: React.FC<ContactCardProps> = ({ t, session, botUrl, on
   };
 
   return (
-    <section id="contact" className="rounded-[24px] sm:rounded-[28px] bg-ink-fixed text-white p-5 sm:p-10 grid md:grid-cols-2 gap-8">
+    <section id="contact" className="relative isolate overflow-hidden rounded-[24px] sm:rounded-[28px] bg-ink-fixed text-white p-5 sm:p-10 grid md:grid-cols-2 gap-8">
+      <div aria-hidden="true" className="mat-line -z-10 text-white/[0.07] w-[520px] -left-[220px] -bottom-[300px] sm:w-[720px] sm:-left-[260px] sm:-bottom-[420px]" />
       <div>
         <h2 className="text-xl sm:text-3xl font-semibold">{t.contactTitle}</h2>
         <p className="mt-3 text-white/70 leading-relaxed max-w-md">{t.contactLead}</p>

@@ -97,6 +97,15 @@ npm run dev
 
 Тесты: `npm test` · проверка типов: `npm run lint`.
 
+### Firestore: правила и автоудаление (один раз)
+- Правила доступа: `npm run deploy:rules` (или вставьте `firestore.rules` в консоли Firebase → Firestore → Rules). Клиенты могут только читать каталог, всё остальное пишет сервер.
+- Автоудаление временных данных (так их описывает политика конфиденциальности): Firebase Console → Firestore → **TTL** → *Create policy* для трёх коллекций с полем `expiresAt`: `bot_sessions`, `auth_logins`, `rate_limits`.
+
+### Новые фото в `public/assets`
+После добавления картинок выполните `python3 scripts/optimize_images.py` — он создаст лёгкие WebP-версии для карточек.
+
+Отчёт о проверке безопасности и защитные тесты — в `SECURITY.md`.
+
 ## 3. Приложения для Google Play и App Store
 
 Приложения — это Capacitor-обёртка над сайтом. Перед сборкой укажите адрес сервера:

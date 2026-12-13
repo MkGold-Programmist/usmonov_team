@@ -23,8 +23,8 @@ function toIso(v: unknown): string {
 
 /**
  * Live product catalog.
- * 1) Server API + SSE stream (the server mirrors Firestore and is updated by the Telegram bot).
- * 2) If the server is unreachable, read Firestore directly (public read access).
+ * 1) Server API. Long-running server: SSE stream. Vercel: light re-check every 45 s while visible.
+ * 2) If the server is unreachable, read Firestore directly (public read access, SDK loaded lazily).
  * 3) Offline: last cached catalog.
  */
 export function useCatalog(): { products: GearProduct[]; live: boolean } {
@@ -35,6 +35,7 @@ export function useCatalog(): { products: GearProduct[]; live: boolean } {
     let cancelled = false;
     let es: EventSource | null = null;
     let unsubFirestore: (() => void) | null = null;
+    let cleanupPoll: (() => void) | null = null;
 
     const apply = (list: GearProduct[]) => {
       if (cancelled || !Array.isArray(list)) return;
@@ -73,13 +74,31 @@ export function useCatalog(): { products: GearProduct[]; live: boolean } {
       );
     };
 
-    api<{ products: GearProduct[]; stream?: boolean }>('/api/products')
+    let pollTimer: number | null = null;
+    let lastSnapshot = '';
+    const fetchCatalog = () =>
+      api<{ products: GearProduct[]; stream?: boolean }>('/api/products').then((data) => {
+        // Re-render only when something actually changed
+        const snapshot = JSON.stringify(data.products);
+        if (snapshot !== lastSnapshot) {
+          lastSnapshot = snapshot;
+          apply(data.products);
+        }
+        return data;
+      });
+
+    fetchCatalog()
       .then((data) => {
-        apply(data.products);
         if (cancelled) return;
         if (data.stream === false) {
-          // Serverless hosting (Vercel): live updates come straight from Firestore
-          void useFirestore().catch(() => setLive(false));
+          // Serverless hosting: a light re-check while the page is visible
+          // (much cheaper for weak phones than loading the Firestore SDK)
+          const tick = () => {
+            if (document.visibilityState === 'visible') void fetchCatalog().catch(() => setLive(false));
+          };
+          pollTimer = window.setInterval(tick, 45_000);
+          document.addEventListener('visibilitychange', tick);
+          cleanupPoll = () => document.removeEventListener('visibilitychange', tick);
           return;
         }
         if (typeof EventSource !== 'undefined') {
@@ -96,11 +115,14 @@ export function useCatalog(): { products: GearProduct[]; live: boolean } {
         }
       })
       .catch(() => {
+        // Server unreachable: read the public catalog straight from Firestore
         if (!cancelled) void useFirestore().catch(() => setLive(false));
       });
 
     return () => {
       cancelled = true;
+      if (pollTimer) window.clearInterval(pollTimer);
+      cleanupPoll?.();
       es?.close();
       unsubFirestore?.();
     };

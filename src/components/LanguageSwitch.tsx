@@ -25,7 +25,7 @@ export const LanguageSwitch: React.FC<{ lang: AppLanguage; onChange: (l: AppLang
 
   return (
     <>
-      <div role="group" aria-label="Язык" className="hidden md:flex items-center rounded-full bg-surface p-1">
+      <div role="group" aria-label="Язык" className="hidden lg:flex items-center rounded-full bg-surface p-1">
         {LANGS.map((l) => (
           <button
             key={l.id}
@@ -41,7 +41,7 @@ export const LanguageSwitch: React.FC<{ lang: AppLanguage; onChange: (l: AppLang
         ))}
       </div>
 
-      <div ref={ref} className="relative md:hidden">
+      <div ref={ref} className="relative lg:hidden">
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}

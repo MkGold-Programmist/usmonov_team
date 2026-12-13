@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Home, Dumbbell, ShoppingBag, User, ShoppingCart, Phone, Send, Download } from 'lucide-react';
 import { CLUB_CONTACT, type CartItem, type GearProduct } from './utils/storeLogic';
 import { TRANSLATIONS, type AppLanguage } from './utils/i18n';
@@ -9,8 +9,11 @@ import { HomeView } from './components/HomeView';
 import { GymView } from './components/GymView';
 import { GearsView } from './components/GearsView';
 import { ProfileView } from './components/ProfileView';
-import { CartSheet } from './components/CartSheet';
-import { AuthSheet } from './components/AuthSheet';
+// Cart and sign-in sheets load on first use (smaller first download); prefetched when the browser is idle
+const loadCart = () => import('./components/CartSheet');
+const loadAuth = () => import('./components/AuthSheet');
+const CartSheet = lazy(() => loadCart().then((m) => ({ default: m.CartSheet })));
+const AuthSheet = lazy(() => loadAuth().then((m) => ({ default: m.AuthSheet })));
 import { LogoMark } from './components/ProductVisual';
 import { LanguageSwitch } from './components/LanguageSwitch';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -65,6 +68,17 @@ export default function App() {
   const [serverOnline, setServerOnline] = useState<boolean | null>(null);
 
   const botUrl = `https://t.me/${config.botUsername.replace(/^@/, '')}`;
+
+  // Prefetch the cart/sign-in code when the browser is idle, so the first tap opens instantly
+  const [sheetsReady, setSheetsReady] = useState(false);
+  useEffect(() => {
+    const prefetch = () => {
+      void Promise.all([loadCart(), loadAuth()]).then(() => setSheetsReady(true));
+    };
+    const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(prefetch, { timeout: 4000 });
+    else window.setTimeout(prefetch, 2500);
+  }, []);
 
   // ------------------------------------------------------------ persistence
   useEffect(() => {
@@ -213,8 +227,10 @@ export default function App() {
     <div className="min-h-dvh flex flex-col">
       <OfflineIndicator label={t.offline} />
 
-      <header className="sticky top-0 z-40 bg-paper/85 backdrop-blur-xl pt-safe">
-        <div className="max-w-[1200px] mx-auto h-14 md:h-16 px-4 sm:px-6 flex items-center gap-3 md:gap-6">
+      {/* Phone: slim solid bar (no blur — blur repaints on every scroll frame on weak phones).
+          Tablet/desktop: a compact floating pill. */}
+      <header className="sticky top-0 z-40 bg-paper/95 lg:bg-transparent pt-safe lg:pt-3 lg:px-6">
+        <div className="max-w-[1200px] mx-auto h-14 lg:h-[60px] px-5 sm:px-6 lg:pl-3 lg:pr-2 flex items-center gap-3 lg:gap-6 lg:rounded-full lg:bg-surface/90 lg:backdrop-blur-md lg:ring-1 lg:ring-line lg:shadow-[0_10px_30px_-18px_rgba(0,0,0,0.35)]">
           <button
             type="button"
             onClick={() => navigate('home')}
@@ -227,7 +243,7 @@ export default function App() {
             </span>
           </button>
 
-          <nav aria-label="Основная навигация" className="hidden md:flex items-center gap-1 ml-4">
+          <nav aria-label="Основная навигация" className="hidden lg:flex items-center gap-1 ml-4">
             {navItems.map((item) => (
               <button
                 key={item.id}
@@ -249,7 +265,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setCartOpen(true)}
-              className="hidden md:inline-flex btn btn-primary !min-h-[42px] !px-4 relative"
+              className="hidden lg:inline-flex btn btn-primary !min-h-[42px] !px-4 relative"
               aria-label={`${t.cart}: ${cartCount}`}
             >
               <ShoppingCart className="w-4 h-4" />
@@ -260,7 +276,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 w-full min-w-0 max-w-[1200px] mx-auto px-4 sm:px-6 pt-3 sm:pt-8">
+      <main className="flex-1 w-full min-w-0 max-w-[1200px] mx-auto px-5 sm:px-6 pt-4 sm:pt-8 md:pt-10">
         {tab === 'home' && (
           <HomeView
             products={products}
@@ -300,7 +316,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="mt-12 md:mt-16 w-full bg-surface pb-[calc(76px+env(safe-area-inset-bottom))] md:pb-0">
+      <footer className="mt-12 md:mt-16 w-full bg-surface pb-[calc(76px+env(safe-area-inset-bottom))] lg:pb-0">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-7 md:py-8 flex flex-col md:flex-row md:items-center justify-between gap-5 text-sm text-muted">
           <div className="flex items-center gap-3">
             <LogoMark className="w-8 h-8" />
@@ -350,7 +366,7 @@ export default function App() {
       {/* Phone tab bar */}
       <nav
         aria-label="Навигация"
-        className="md:hidden fixed inset-x-0 bottom-0 z-40 bg-surface/90 backdrop-blur-xl border-t border-line/70 pb-safe"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-surface/[0.97] border-t border-line/70 pb-safe"
       >
         <div className="grid grid-cols-5 h-[60px] max-w-md mx-auto">
           {[...navItems.slice(0, 3), { id: 'cart' as const, label: t.cart, icon: ShoppingCart }, navItems[3]].map((item) => {
@@ -363,6 +379,7 @@ export default function App() {
                 type="button"
                 onClick={() => (isCart ? setCartOpen(true) : navigate(item.id as ActiveTab))}
                 aria-current={active ? 'page' : undefined}
+                aria-label={isCart && cartCount > 0 ? `${item.label}: ${cartCount}` : undefined}
                 className={`min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium transition-colors ${
                   active ? 'text-ink' : 'text-muted'
                 }`}
@@ -386,7 +403,8 @@ export default function App() {
         </div>
       </nav>
 
-      <CartSheet
+      <Suspense fallback={null}>
+      {(cartOpen || sheetsReady) && <CartSheet
         open={cartOpen}
         serverOnline={serverOnline !== false}
         onServerOffline={() => setServerOnline(false)}
@@ -404,15 +422,16 @@ export default function App() {
           setCartOpen(false);
           navigate('shop');
         }}
-      />
+      />}
 
-      <AuthSheet
+      {(authOpen || sheetsReady) && <AuthSheet
         open={authOpen}
         t={t}
         smsEnabled={config.smsEnabled}
         onClose={() => setAuthOpen(false)}
         onSignedIn={onSignedIn}
-      />
+      />}
+      </Suspense>
     </div>
   );
 }

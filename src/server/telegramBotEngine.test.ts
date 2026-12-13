@@ -28,7 +28,20 @@ interface SentEvent {
   replyMarkup?: TelegramReplyMarkup;
 }
 
+/** Telegram rejects the whole message if any callback_data exceeds 64 bytes. */
+function assertCallbackDataFits(markup?: TelegramReplyMarkup) {
+  if (!markup || !('inline_keyboard' in markup)) return;
+  for (const row of markup.inline_keyboard) {
+    for (const b of row) {
+      if (b.callback_data !== undefined) {
+        assert.ok(Buffer.byteLength(b.callback_data) <= 64, `callback_data too long: ${b.callback_data}`);
+      }
+    }
+  }
+}
+
 function harness() {
+  const undeliverable = new Set<string>();
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'usmonov-bot-test-'));
   const store = new FileCatalogStore({
     dataFilePath: path.join(tempDir, 'catalog.json'),
@@ -48,9 +61,12 @@ function harness() {
     appUrl: 'https://usmonov.example',
     transport: {
       sendMessage: async (chatId, text, replyMarkup) => {
+        assertCallbackDataFits(replyMarkup);
         events.push({ type: 'send', chatId, text, replyMarkup });
+        return !undeliverable.has(String(chatId));
       },
       editMessageText: async (chatId, _m, text, replyMarkup) => {
+        assertCallbackDataFits(replyMarkup);
         events.push({ type: 'edit', chatId, text, replyMarkup });
       },
       answerCallbackQuery: async (_id, text) => {
@@ -86,6 +102,7 @@ function harness() {
     [...events].reverse().find((e) => (chatId ? String(e.chatId) === String(chatId) : true));
 
   return {
+    undeliverable,
     store,
     engine,
     auth,
@@ -354,5 +371,73 @@ test('pasted order text from the cart goes straight to the owner', async () => {
   assert.match(owner.text!, /Заказ через Telegram/);
   assert.match(owner.text!, /Рустам Каримов/);
   assert.match(h.last(CLIENT)!.text!, /Заказ передан владельцу/);
+  h.cleanup();
+});
+
+test('updates from groups, foreign chats or other bots are ignored (chat identity)', async () => {
+  const h = harness();
+  const before = h.events.length;
+  await h.engine.handleUpdate({
+    update_id: 1,
+    message: { message_id: 1, from: { id: OWNER }, chat: { id: -100123, type: 'supergroup' }, text: '/list' },
+  });
+  await h.engine.handleUpdate({
+    update_id: 2,
+    message: { message_id: 2, from: { id: OWNER }, chat: { id: CLIENT, type: 'private' }, text: '/list' },
+  });
+  await h.engine.handleUpdate({
+    update_id: 3,
+    message: { message_id: 3, from: { id: 42, is_bot: true }, chat: { id: 42, type: 'private' }, text: '/start' },
+  });
+  const p = h.store.listProducts()[0];
+  await h.engine.handleUpdate({
+    update_id: 4,
+    callback_query: { id: 'q', from: { id: OWNER }, data: `a:d1:${p.id}`, message: { message_id: 9, chat: { id: -100123, type: 'supergroup' } } },
+  } as TelegramUpdate);
+  assert.ok(h.store.getProductById(p.id), 'admin button pressed in a group does nothing');
+  assert.equal(h.events.filter((e) => e.type === 'send').length, h.events.slice(0, before).filter((e) => e.type === 'send').length);
+  h.cleanup();
+});
+
+test('client is never told "sent" when the owner did not receive the message', async () => {
+  const h = harness();
+  h.undeliverable.add(String(OWNER));
+  await h.text(CLIENT, '✉️ Написать владельцу');
+  await h.text(CLIENT, 'Рустам Каримов');
+  await h.contact(CLIENT, '992927774567');
+  await h.text(CLIENT, 'Хочу записаться');
+  assert.match(h.last(CLIENT)!.text!, /Не удалось доставить/);
+  h.cleanup();
+
+  const h2 = harness();
+  h2.undeliverable.add(String(OWNER));
+  await h2.text(CLIENT, '/start order');
+  await h2.text(CLIENT, 'Заказ UsmonovTeam\nИтого: 100 с.');
+  assert.match(h2.last(CLIENT)!.text!, /Не удалось доставить/);
+  h2.cleanup();
+});
+
+test('reply buttons carry only the client id (fits Telegram limits for any name)', async () => {
+  const h = harness();
+  await h.engine.handleUpdate({
+    update_id: 1,
+    message: { message_id: 1, from: { id: CLIENT, first_name: '🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇🥇' }, chat: { id: CLIENT, type: 'private' }, text: 'Заказ UsmonovTeam\nИтого: 100 с.' },
+  });
+  const owner = h.last(OWNER)!;
+  const markup = owner.replyMarkup as { inline_keyboard: Array<Array<{ callback_data?: string }>> };
+  assert.equal(markup.inline_keyboard[0][0].callback_data, `r:${CLIENT}`);
+  h.cleanup();
+});
+
+test('sign-up from the site: name + own contact, then the request reaches the owner', async () => {
+  const h = harness();
+  await h.text(CLIENT, '/start signup');
+  assert.match(h.last(CLIENT)!.text!, /Запись на тренировку/);
+  await h.text(CLIENT, 'Фирдавс Усмонов');
+  await h.contact(CLIENT, '992927774567');
+  const owner = h.last(OWNER)!;
+  assert.match(owner.text!, /записаться на тренировку/);
+  assert.match(owner.text!, /Фирдавс Усмонов/);
+  assert.match(h.last(CLIENT)!.text!, /Отправлено владельцу/);
   h.cleanup();
 });

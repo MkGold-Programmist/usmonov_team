@@ -149,7 +149,7 @@ function ProductDetail({
   };
 
   return (
-    <div className="pb-28 md:pb-12">
+    <div className="pb-28 lg:pb-12">
       <div className="flex items-center justify-between">
         <button type="button" onClick={() => onSelectProduct(null)} className="btn btn-ghost !min-h-[42px] !px-4">
           <ArrowLeft className="w-4 h-4" />
@@ -198,7 +198,7 @@ function ProductDetail({
           )}
 
           {/* Add to cart: sticky bar on phones, inline on larger screens */}
-          <div className="fixed md:static inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-30 md:z-auto bg-paper/95 md:bg-transparent backdrop-blur md:backdrop-blur-none px-4 md:px-0 py-3 md:py-0 md:mt-8 border-t border-line md:border-0">
+          <div className="fixed lg:static inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-30 lg:z-auto bg-paper/[0.97] lg:bg-transparent px-4 lg:px-0 py-3 lg:py-0 lg:mt-8 border-t border-line lg:border-0">
             <div className="flex gap-2 sm:gap-3 max-w-[1200px] mx-auto">
               <div className="flex items-center rounded-full bg-surface shadow-[inset_0_0_0_1px_var(--color-line)]">
                 <button

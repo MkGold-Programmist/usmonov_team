@@ -4,6 +4,7 @@ import { CLUB_CONTACT } from '../utils/storeLogic';
 import type { TranslationStrings } from '../utils/i18n';
 import { HERO_MEDIA } from '../data/seedData';
 import { openExternal } from '../lib/api';
+import { responsiveSrcSet } from './ProductVisual';
 
 /** Shifts are a real sequence through the evening, so they are shown as a timeline. */
 export const ScheduleBlock: React.FC<{ t: TranslationStrings; onMore?: () => void }> = ({ t, onMore }) => {
@@ -13,7 +14,8 @@ export const ScheduleBlock: React.FC<{ t: TranslationStrings; onMore?: () => voi
     { time: '19:30 – 21:00', who: t.shift3 },
   ];
   return (
-    <section className="rounded-[24px] sm:rounded-[28px] bg-surface p-5 sm:p-10">
+    <section className="relative isolate overflow-hidden rounded-[24px] sm:rounded-[28px] bg-surface p-5 sm:p-10">
+      <div aria-hidden="true" className="mat-line -z-10 text-line w-[340px] -right-[170px] -top-[170px] sm:w-[480px] sm:-right-[200px] sm:-top-[240px]" />
       <div className="flex items-end justify-between gap-4">
         <h2 className="text-xl sm:text-3xl font-semibold">{t.scheduleTitle}</h2>
         {onMore && (
@@ -60,7 +62,11 @@ export const GymView: React.FC<GymViewProps> = ({ t, botUrl }) => {
   const program = [t.program1, t.program2, t.program3, t.program4];
   return (
     <div className="space-y-8 sm:space-y-14 pb-6">
-      <section className="grid md:grid-cols-2 gap-6 md:gap-10 items-center">
+      <section className="relative isolate grid md:grid-cols-2 gap-6 md:gap-10 items-center">
+        <div
+          aria-hidden="true"
+          className="mat -z-10 w-[140vw] -left-[70vw] -top-[30vw] md:w-[720px] md:-left-[300px] md:-top-[220px]"
+        />
         <div>
           <p className="text-sm text-muted">{t.city}</p>
           <h1 className="mt-1 text-[28px] leading-[1.1] sm:text-5xl font-semibold">{t.gymTitle}</h1>
@@ -80,14 +86,24 @@ export const GymView: React.FC<GymViewProps> = ({ t, botUrl }) => {
               <Phone className="w-4 h-4" />
               {t.signUpCall}
             </a>
-            <button type="button" onClick={() => openExternal(botUrl)} className="btn btn-ghost">
+            <button type="button" onClick={() => openExternal(`${botUrl}?start=signup`)} className="btn btn-ghost">
               <Send className="w-4 h-4" />
               {t.signUpTelegram}
             </button>
           </div>
         </div>
         <div className="rounded-[24px] sm:rounded-[28px] overflow-hidden aspect-[4/3] md:aspect-[4/5] bg-black">
-          <img src={HERO_MEDIA.GYM_PHOTO} alt="" className="w-full h-full object-cover object-[50%_72%]" loading="lazy" />
+          <img
+            src={HERO_MEDIA.GYM_PHOTO}
+            srcSet={responsiveSrcSet(HERO_MEDIA.GYM_PHOTO)}
+            sizes="(min-width: 768px) 50vw, 100vw"
+            alt="Ковёр зала UsmonovTeam во время тренировки"
+            width={960}
+            height={720}
+            className="w-full h-full object-cover object-[50%_72%]"
+            loading="lazy"
+            decoding="async"
+          />
         </div>
       </section>
 

@@ -1,16 +1,26 @@
 @import "tailwindcss";
 
+/* Self-hosted fonts (no Google Fonts request; works offline and inside the app).
+   Each file declares cyrillic / cyrillic-ext (Tajik letters) / latin subsets: the browser
+   downloads only the ones a page actually uses. */
+@import "@fontsource/onest/400.css";
+@import "@fontsource/onest/500.css";
+@import "@fontsource/onest/600.css";
+@import "@fontsource/unbounded/600.css";
+
 /*
- * UsmonovTeam design tokens — taken from the club logo:
- * black ink, white, signal red. The ring from the logo (the wrestling circle)
- * is the one recurring motif: it sits behind every product photo.
+ * UsmonovTeam design tokens.
+ * Brand: black ink, white, signal red (from the club logo).
+ * Motif: the wrestling mat of the club's own gym — yellow centre, red passivity ring,
+ * blue protection zone. It appears as faint CSS geometry (no images) behind key blocks,
+ * and as the ring behind every product photo.
  */
 @theme {
   --color-ink: #0D0D0F;
   --color-ink-soft: #2A2B30;
-  --color-muted: #6A6D76;
-  --color-line: #E4E5E9;
-  --color-paper: #F3F3F5;
+  --color-muted: #66686E;
+  --color-line: #E6E4DF;
+  --color-paper: #F4F3EF;
   --color-surface: #FFFFFF;
   --color-red: #E10E1A;
   --color-red-dark: #B30A14;
@@ -20,6 +30,11 @@
 
   --font-display: 'Unbounded', 'Arial Black', system-ui, sans-serif;
   --font-sans: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Mat colours (used only inside the mat figure) */
+  --color-mat-yellow: #F2B705;
+  --color-mat-red: #E10E1A;
+  --color-mat-blue: #1F4FD6;
 
   --radius-tile: 22px;
   --radius-field: 14px;
@@ -41,12 +56,14 @@
   --color-ink-fixed: #1D1E23;
   --mat-tile-bg: #1C1D22;
   --mat-disc: #EDEDF0;
+  --mat-opacity: 0.2;
 }
 
 :root {
   color-scheme: light;
-  --mat-tile-bg: #EEEEF1;
+  --mat-tile-bg: #ECEBE6;
   --mat-disc: #FFFFFF;
+  --mat-opacity: 0.16;
 }
 
 @layer base {
@@ -100,6 +117,60 @@
 }
 
 @layer components {
+  /*
+   * The wrestling mat, top view: centre circle, yellow wrestling area, red passivity ring,
+   * blue protection zone. Pure gradients: no image request, scales to any size.
+   */
+  .mat {
+    position: absolute;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: var(--mat-opacity);
+    background:
+      radial-gradient(circle, transparent 0 5.6%, rgba(255, 255, 255, 0.95) 5.8% 6.6%, transparent 6.8%),
+      radial-gradient(
+        circle,
+        var(--color-mat-yellow) 0 37%,
+        var(--color-mat-red) 37.2% 47%,
+        var(--color-mat-blue) 47.2% 70%,
+        transparent 70.3%
+      );
+    animation: mat-in 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  /* Outline-only variant for dark cards */
+  .mat-line {
+    position: absolute;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    pointer-events: none;
+    background:
+      radial-gradient(circle, transparent 0 6%, currentColor 6.2% 6.8%, transparent 7%),
+      radial-gradient(circle, transparent 0 36.6%, currentColor 36.8% 37.4%, transparent 37.6%),
+      radial-gradient(circle, transparent 0 46.6%, currentColor 46.8% 47.4%, transparent 47.6%),
+      radial-gradient(circle, transparent 0 69.4%, currentColor 69.6% 70.2%, transparent 70.4%);
+  }
+  @keyframes mat-in {
+    from { opacity: 0; transform: scale(0.94) rotate(-8deg); }
+  }
+
+  /* Bottom sheet / side panel: only transform + opacity are animated (cheap on weak phones) */
+  .sheet-panel {
+    transform: translate3d(0, 100%, 0);
+    transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: transform;
+  }
+  @media (min-width: 640px) {
+    .sheet-panel { transform: translate3d(100%, 0, 0); }
+  }
+  .sheet-panel.is-open { transform: none; }
+
+  /* Skip layout/paint of off-screen sections until they are near the viewport */
+  .defer-render {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 600px;
+  }
+
   /* The wrestling-circle tile behind product photos */
   .mat-tile {
     position: relative;

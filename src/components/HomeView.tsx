@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
+import React from 'react';
+import { Send } from 'lucide-react';
 import type { GearProduct } from '../utils/storeLogic';
 import { CATEGORY_LABELS, type AppLanguage, type TranslationStrings } from '../utils/i18n';
 import { HERO_MEDIA } from '../data/seedData';
-import type { StoredSession } from '../lib/api';
+import { openExternal, type StoredSession } from '../lib/api';
 import { ProductCard } from './ProductCard';
 import { ContactCard } from './ContactCard';
 import { AppDownloadCard } from './AppDownload';
 import { ScheduleBlock } from './GymView';
+import { HeroVideo } from './HeroVideo';
 
 interface HomeViewProps {
   products: GearProduct[];
@@ -36,58 +37,78 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onRequireLogin,
   serverOnline,
 }) => {
-  const [muted, setMuted] = useState(true);
   const inStock = products.filter((p) => p.stock > 0);
-  const featured = (inStock.filter((p) => p.featured).length >= 4 ? inStock.filter((p) => p.featured) : inStock).slice(0, 4);
+  const featuredPool = inStock.filter((p) => p.featured);
+  const featured = (featuredPool.length >= 4 ? featuredPool : inStock).slice(0, 4);
   const labels = CATEGORY_LABELS[lang];
+  const facts = [t.factShifts, t.factCross, t.factAges];
 
   return (
-    <div className="space-y-10 sm:space-y-20 pb-6">
-      {/* Hero: the mat itself. Video on one side, the promise on the other. */}
-      <section className="grid md:grid-cols-[1.1fr_0.9fr] gap-6 md:gap-10 items-center">
-        <div className="order-2 md:order-1">
-          <h1 className="text-[28px] leading-[1.1] sm:text-5xl lg:text-6xl font-semibold">{t.heroTitle}</h1>
-          <p className="mt-4 text-[15px] sm:text-lg text-ink-soft leading-relaxed max-w-xl">{t.heroLead}</p>
-          <div className="mt-6 grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 sm:gap-3">
-            <button type="button" onClick={onNavigateGym} className="btn btn-primary">
-              {t.heroCtaGym}
+    <div className="space-y-12 sm:space-y-20 pb-6">
+      {/* Hero: the gym's own mat as the backdrop, the real training video on top of it */}
+      <section className="relative isolate grid md:grid-cols-[1.15fr_0.85fr] lg:grid-cols-[1.1fr_0.9fr] gap-7 md:gap-10 lg:gap-14 items-center lg:min-h-[calc(100dvh-7rem)] lg:max-h-[820px]">
+        <div
+          aria-hidden="true"
+          className="mat -z-10 w-[170vw] -right-[112vw] -top-[96vw] opacity-[0.11] md:opacity-[var(--mat-opacity)] md:w-[700px] md:right-[-300px] md:top-[calc(50%-350px)] lg:w-[880px] lg:right-[-240px] lg:top-[calc(50%-440px)]"
+        />
+
+        <div className="max-w-xl">
+          <h1 className="text-[clamp(2rem,8.6vw,2.6rem)] md:text-[clamp(2.2rem,4.2vw,3.45rem)] leading-[1.08] font-semibold">
+            {t.heroTitle}
+          </h1>
+          <p className="mt-3 text-[15px] font-medium text-ink-soft">{t.heroFact}</p>
+          <p className="mt-4 text-[16px] md:text-lg leading-relaxed text-muted max-w-[52ch]">{t.heroLead}</p>
+
+          <div className="mt-6 grid gap-3 sm:flex sm:flex-wrap">
+            <button
+              type="button"
+              onClick={() => openExternal(`${botUrl}?start=signup`)}
+              className="btn btn-red !min-h-[54px] w-full sm:w-auto !px-7"
+            >
+              <Send className="w-[18px] h-[18px]" />
+              {t.signUp}
             </button>
-            <button type="button" onClick={onNavigateShop} className="btn btn-ghost">
+            <button type="button" onClick={onNavigateShop} className="btn btn-ghost !min-h-[54px] w-full sm:w-auto !px-7">
               {t.heroCtaShop}
             </button>
           </div>
+
+          <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-[14px] text-ink-soft">
+            {facts.map((f) => (
+              <li key={f} className="flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-red" aria-hidden="true" />
+                {f}
+              </li>
+            ))}
+          </ul>
         </div>
 
-        <div className="order-1 md:order-2 relative rounded-[24px] sm:rounded-[28px] overflow-hidden bg-black aspect-[4/3] md:aspect-[4/5] max-h-[72vh] md:max-h-[640px] w-full md:justify-self-end">
-          <video
+        <div className="relative w-full md:justify-self-end">
+          <HeroVideo
             src={HERO_MEDIA.WRESTLING_VIDEO}
             poster={HERO_MEDIA.HERO_FALLBACK_IMAGE}
-            autoPlay
-            loop
-            muted={muted}
-            playsInline
-            preload="metadata"
-            aria-label="Тренировка в зале UsmonovTeam"
-            className="absolute inset-0 w-full h-full object-cover"
+            label="Тренировка в зале UsmonovTeam"
+            soundOn={t.soundOn}
+            soundOff={t.soundOff}
+            playLabel={t.playVideo}
+            className="rounded-[26px] aspect-[4/3] max-h-[46vh] w-full md:aspect-[4/5] md:max-h-[min(72vh,640px)] md:max-w-[520px] md:ml-auto shadow-[0_24px_60px_-24px_rgba(0,0,0,0.45)] ring-1 ring-black/5"
           />
-          <button
-            type="button"
-            onClick={() => setMuted((m) => !m)}
-            aria-label={muted ? t.soundOn : t.soundOff}
-            className="absolute right-3 bottom-3 w-11 h-11 rounded-full bg-black/45 backdrop-blur text-white flex items-center justify-center"
-          >
-            {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-          </button>
         </div>
       </section>
 
-      <ScheduleBlock t={t} onMore={onNavigateGym} />
+      <div className="defer-render">
+        <ScheduleBlock t={t} onMore={onNavigateGym} />
+      </div>
 
       {featured.length > 0 && (
-        <section>
+        <section className="defer-render">
           <div className="flex items-end justify-between gap-4">
             <h2 className="text-xl sm:text-3xl font-semibold">{t.featured}</h2>
-            <button type="button" onClick={onNavigateShop} className="text-[15px] font-medium underline underline-offset-4 decoration-line hover:decoration-ink">
+            <button
+              type="button"
+              onClick={onNavigateShop}
+              className="shrink-0 text-[15px] font-medium underline underline-offset-4 decoration-line hover:decoration-ink"
+            >
               {t.seeAll}
             </button>
           </div>
@@ -106,9 +127,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
       )}
 
-      <AppDownloadCard t={t} />
+      <div className="defer-render">
+        <AppDownloadCard t={t} />
+      </div>
 
-      <ContactCard t={t} session={session} botUrl={botUrl} onRequireLogin={onRequireLogin} serverOnline={serverOnline} />
+      <div className="defer-render">
+        <ContactCard t={t} session={session} botUrl={botUrl} onRequireLogin={onRequireLogin} serverOnline={serverOnline} />
+      </div>
     </div>
   );
 };
