@@ -9,6 +9,7 @@ import { ContactCard } from './ContactCard';
 import { AppDownloadCard } from './AppDownload';
 import { ScheduleBlock } from './GymView';
 import { HeroVideo } from './HeroVideo';
+import { Reveal } from './Reveal';
 
 interface HomeViewProps {
   products: GearProduct[];
@@ -54,12 +55,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         <div className="max-w-xl">
           <h1 className="text-[clamp(2rem,8.6vw,2.6rem)] md:text-[clamp(2.2rem,4.2vw,3.45rem)] leading-[1.08] font-semibold">
-            {t.heroTitle}
+            <span className="sr-only">{t.heroTitle}</span>
+            <span aria-hidden="true" className="line-mask">
+              <span style={{ ['--d' as string]: '60ms' }}>{t.heroLine1}</span>
+            </span>
+            <span aria-hidden="true" className="line-mask">
+              <span style={{ ['--d' as string]: '160ms' }}>{t.heroLine2}</span>
+            </span>
           </h1>
-          <p className="mt-3 text-[15px] font-medium text-ink-soft">{t.heroFact}</p>
-          <p className="mt-4 text-[16px] md:text-lg leading-relaxed text-muted max-w-[52ch]">{t.heroLead}</p>
+          <p className="rise mt-3 text-[15px] font-medium text-ink-soft" style={{ ['--d' as string]: '240ms' }}>
+            {t.heroFact}
+          </p>
+          <p
+            className="rise mt-4 text-[16px] md:text-lg leading-relaxed text-muted max-w-[52ch]"
+            style={{ ['--d' as string]: '300ms' }}
+          >
+            {t.heroLead}
+          </p>
 
-          <div className="mt-6 grid gap-3 sm:flex sm:flex-wrap">
+          <div className="rise mt-6 grid gap-3 sm:flex sm:flex-wrap" style={{ ['--d' as string]: '360ms' }}>
             <button
               type="button"
               onClick={() => openExternal(`${botUrl}?start=signup`)}
@@ -74,8 +88,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
 
           <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-[14px] text-ink-soft">
-            {facts.map((f) => (
-              <li key={f} className="flex items-center gap-2">
+            {facts.map((f, i) => (
+              <li key={f} className="rise flex items-center gap-2" style={{ ['--d' as string]: `${460 + i * 80}ms` }}>
                 <span className="w-1.5 h-1.5 rounded-full bg-red" aria-hidden="true" />
                 {f}
               </li>
@@ -83,7 +97,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </ul>
         </div>
 
-        <div className="relative w-full md:justify-self-end">
+        <div className="frame-in relative w-full md:justify-self-end" style={{ ['--d' as string]: '140ms' }}>
           <HeroVideo
             src={HERO_MEDIA.WRESTLING_VIDEO}
             poster={HERO_MEDIA.HERO_FALLBACK_IMAGE}
@@ -96,13 +110,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
-      <div className="defer-render">
+      <Reveal className="defer-render">
         <ScheduleBlock t={t} onMore={onNavigateGym} />
-      </div>
+      </Reveal>
 
       {featured.length > 0 && (
         <section className="defer-render">
-          <div className="flex items-end justify-between gap-4">
+          <Reveal className="flex items-end justify-between gap-4">
             <h2 className="text-xl sm:text-3xl font-semibold">{t.featured}</h2>
             <button
               type="button"
@@ -111,29 +125,30 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               {t.seeAll}
             </button>
-          </div>
+          </Reveal>
           <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-7 sm:gap-x-5">
-            {featured.map((p) => (
-              <ProductCard
-                key={p.id}
-                product={p}
-                categoryLabel={labels[p.category] || p.category}
-                t={t}
-                onOpen={onSelectProduct}
-                onQuickAdd={onQuickAdd}
-              />
+            {featured.map((p, i) => (
+              <Reveal key={p.id} delay={i * 80}>
+                <ProductCard
+                  product={p}
+                  categoryLabel={labels[p.category] || p.category}
+                  t={t}
+                  onOpen={onSelectProduct}
+                  onQuickAdd={onQuickAdd}
+                />
+              </Reveal>
             ))}
           </div>
         </section>
       )}
 
-      <div className="defer-render">
+      <Reveal className="defer-render">
         <AppDownloadCard t={t} />
-      </div>
+      </Reveal>
 
-      <div className="defer-render">
+      <Reveal className="defer-render">
         <ContactCard t={t} session={session} botUrl={botUrl} onRequireLogin={onRequireLogin} serverOnline={serverOnline} />
-      </div>
+      </Reveal>
     </div>
   );
 };
