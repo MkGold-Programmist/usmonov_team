@@ -317,6 +317,7 @@ export default function App() {
             botUrl={botUrl}
             onRequireLogin={() => requireLogin(null)}
             onLogout={logout}
+            onGoShopping={() => navigate('shop')}
           />
         )}
         </div>

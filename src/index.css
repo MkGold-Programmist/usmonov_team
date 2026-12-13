@@ -91,7 +91,7 @@
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
     letter-spacing: -0.025em;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word; /* never "anywhere": it lets flex squeeze headings to one letter per line */
     text-wrap: balance;
   }
 
